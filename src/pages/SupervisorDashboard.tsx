@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useMaganiStore } from "../data/sharedStore";
 import {
-  SCORECARD_ROWS,
+  computeMacroScorecard,
+  fetchBundledSyntheticDataset,
+  loadCachedScorecard,
+  saveCachedScorecard,
+  SYNTHETIC_FOOTER_LABEL,
+  type MacroScorecardAnalytics,
+} from "../data/syntheticDataset";
+import {
   type ClusterScope,
   type OversightQueueItem,
 } from "../data/supervisorData";
@@ -37,10 +44,68 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
       : "Kenya — Tana River Cluster";
 
   const store = useMaganiStore();
+  const [macro, setMacro] = useState<MacroScorecardAnalytics | null>(() => loadCachedScorecard());
+  const [csvStatus, setCsvStatus] = useState<string>("Syncing 5-table dataset...");
+  const [uploadError, setUploadError] = useState<string>("");
 
   useEffect(() => {
     void store.refreshFromApi();
+    fetchBundledSyntheticDataset()
+      .then((res) => {
+        setMacro(res);
+        setCsvStatus(
+          `Drive CSVs Synced (${res.counts.countries} countries · ${res.counts.systems} regions · ${res.counts.factPerf.toLocaleString()} perf rows · ${res.counts.workforce.toLocaleString()} Q4 workforce)`
+        );
+      })
+      .catch(() => {
+        if (macro) {
+          setCsvStatus("Using cached 5-CSV dataset");
+        } else {
+          setCsvStatus("Offline — upload 5 CSVs below");
+        }
+      });
   }, []);
+
+  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setUploadError("");
+    const required = [
+      "country.csv",
+      "date.csv",
+      "health_system.csv",
+      "fact_health_performance.csv",
+      "workforce.csv",
+    ] as const;
+    const map: Record<string, string> = {};
+    for (const f of files) {
+      const lower = f.name.toLowerCase();
+      if (required.includes(lower as (typeof required)[number])) {
+        const text = await f.text();
+        map[lower] = text.replace(/^\uFEFF/, "");
+      }
+    }
+    const missing = required.filter((r) => !map[r]);
+    if (missing.length > 0) {
+      setUploadError(`Missing CSV(s): ${missing.join(", ")}. Select all 5 CSV files together.`);
+      return;
+    }
+    const parsed = computeMacroScorecard(
+      {
+        country: map["country.csv"],
+        date: map["date.csv"],
+        health_system: map["health_system.csv"],
+        fact_health_performance: map["fact_health_performance.csv"],
+        workforce: map["workforce.csv"],
+      },
+      "uploaded"
+    );
+    saveCachedScorecard(parsed);
+    setMacro(parsed);
+    setCsvStatus(
+      `Imported 5 CSVs (${parsed.counts.countries} countries · ${parsed.counts.systems} regions)`
+    );
+  };
 
   const [activeTab, setActiveTab] = useState<SupervisorTab>("dashboard");
   const [scope, setScope] = useState<ClusterScope>(defaultScope);
@@ -904,13 +969,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         )}
 
         {activeTab === "scorecard" && (
-          <>
-            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            {/* Live Facility Oversight */}
+            <section className="dash-table-card">
               <div className="dash-panel-head">
                 <h2 className="dash-panel-title">
                   Facility Oversight Summary {session?.roleConfig?.scorecardRegion ? `(${session.roleConfig.scorecardRegion})` : ""}
                 </h2>
-                <span className="dash-status-pill watch">Live / Simulated Facility Data</span>
+                <span className="dash-status-pill watch">Simulated Facility / Supply Data</span>
               </div>
               <table className="dash-table">
                 <thead>
@@ -936,42 +1002,218 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               </table>
             </section>
 
+            {/* CSV / Drive Sync Status & Fallback Local Uploader */}
             <section className="dash-table-card">
-              <div className="dash-panel-head">
-                <h2 className="dash-panel-title">Regional Strain &amp; Capacity Benchmark</h2>
-                <span className="dash-status-pill unknown">Synthetic Case Study Data</span>
+              <div className="dash-panel-head" style={{ flexWrap: "wrap", gap: "10px" }}>
+                <div>
+                  <h2 className="dash-panel-title">5-Table Synthetic Healthcare Dataset (Star Schema)</h2>
+                  <p style={{ margin: "4px 0 0", fontSize: "0.76rem", color: "#5a6156" }}>
+                    Status: <strong>{csvStatus}</strong>
+                  </p>
+                </div>
+                <label className="dash-pill-btn" style={{ cursor: "pointer" }}>
+                  Import 5 CSVs (Fallback)
+                  <input
+                    type="file"
+                    multiple
+                    accept=".csv"
+                    onChange={(e) => {
+                      void handleCsvUpload(e);
+                    }}
+                    style={{ display: "none" }}
+                  />
+                </label>
               </div>
-              <table className="dash-table">
-                <thead>
-                  <tr>
-                    <th>Region / Corridor</th>
-                    <th>Corridors</th>
-                    <th>Availability</th>
-                    <th>Waste / Strain</th>
-                    <th>Priority</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {SCORECARD_ROWS.map((row) => (
-                    <tr key={row.region}>
-                      <td><strong>{row.region}</strong></td>
-                      <td>{row.corridors}</td>
-                      <td>{row.availabilityPct}%</td>
-                      <td>{row.strainKgBed}</td>
-                      <td>
-                        <span className={`dash-status-pill ${row.priority}`}>
-                          {row.priority === "critical" ? "! Critical" : row.priority === "watch" ? "• Watch" : "✓ Healthy"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p style={{ margin: "12px 0 0", fontSize: "0.74rem", color: "#6b7268" }}>
-                Synthetic Case Study Data (macro strain &amp; waste benchmark) — not real-world national evidence.
+              {uploadError && (
+                <p style={{ margin: "6px 0 0", fontSize: "0.76rem", color: "#DC2626" }}>{uploadError}</p>
+              )}
+              <p style={{ margin: "10px 0 0", fontSize: "0.72rem", color: "#6b7268" }}>
+                {SYNTHETIC_FOOTER_LABEL}
               </p>
             </section>
-          </>
+
+            {macro && (
+              <>
+                {/* 1. Operational Bridge: Kenya (KEN, 4 regions) & Nigeria (NGA, 4 regions) */}
+                <section className="dash-table-card">
+                  <div className="dash-panel-head">
+                    <h2 className="dash-panel-title">
+                      Kenya (KEN, 4 Regions) &amp; Nigeria (NGA, 4 Regions) Operational Bridge
+                    </h2>
+                    <span className="dash-status-pill unknown">Synthetic Case Study Data</span>
+                  </div>
+                  <table className="dash-table">
+                    <thead>
+                      <tr>
+                        <th>Code</th>
+                        <th>Region</th>
+                        <th>Hospitals</th>
+                        <th>Beds / 1k</th>
+                        <th>ICU %</th>
+                        <th>ALOS (d)</th>
+                        <th>Burnout</th>
+                        <th>Vacancy %</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {macro.kenyaNigeriaRegions.map((reg) => (
+                        <tr key={reg.systemId}>
+                          <td><strong>{reg.systemCode}</strong></td>
+                          <td>{reg.systemName} ({reg.areaType})</td>
+                          <td>{reg.hospitalsCount}</td>
+                          <td>{reg.latestBedsPer1000}</td>
+                          <td>{reg.latestIcuPct}%</td>
+                          <td>{reg.latestAlosDays}</td>
+                          <td>{reg.latestBurnout}</td>
+                          <td>{reg.latestVacancyPct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p style={{ margin: "10px 0 0", fontSize: "0.72rem", color: "#6b7268" }}>
+                    {SYNTHETIC_FOOTER_LABEL}
+                  </p>
+                </section>
+
+                {/* 2. Pandemic Phase Comparisons */}
+                <section className="dash-table-card">
+                  <div className="dash-panel-head">
+                    <h2 className="dash-panel-title">Pandemic Phase Comparisons (2018 Q1–2024 Q4)</h2>
+                    {macro.lowestEdQuarter && (
+                      <span className="dash-status-pill critical">
+                        Lowest ED 4h: {macro.lowestEdQuarter.yearQuarter} ({macro.lowestEdQuarter.ed4hrPct}%)
+                      </span>
+                    )}
+                  </div>
+                  <table className="dash-table">
+                    <thead>
+                      <tr>
+                        <th>Phase</th>
+                        <th>Avg ICU Occupancy</th>
+                        <th>Avg ED 4-Hour %</th>
+                        <th>Respiratory Illness %</th>
+                        <th>Elective Wait (wks)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {macro.phaseComparisons.map((p) => (
+                        <tr key={p.phase}>
+                          <td><strong>{p.phase}</strong></td>
+                          <td>{p.avgIcuPct}%</td>
+                          <td>{p.avgEd4hrPct}%</td>
+                          <td>{p.avgRespiratoryPct}%</td>
+                          <td>{p.avgElectiveWaitWeeks} wks</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p style={{ margin: "10px 0 0", fontSize: "0.72rem", color: "#6b7268" }}>
+                    {SYNTHETIC_FOOTER_LABEL}
+                  </p>
+                </section>
+
+                {/* 3. Elective Backlog & Health Spending & Workforce KPIs */}
+                <section className="dash-table-card">
+                  <div className="dash-panel-head">
+                    <h2 className="dash-panel-title">Elective Backlog, Spending &amp; Workforce Strain</h2>
+                    <span className="dash-status-pill unknown">Synthetic Case Study Data</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", marginBottom: "16px" }}>
+                    <div style={{ padding: "12px", background: "#F7F6F2", borderRadius: "12px", border: "1px solid #E5E4DF" }}>
+                      <div style={{ fontSize: "0.72rem", color: "#5a6156", fontWeight: 600 }}>UK vs EU Elective Wait</div>
+                      <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "4px" }}>
+                        UK {macro.ukVsEuWaits.ukAvgWait} wks vs EU {macro.ukVsEuWaits.euAvgWait} wks
+                      </div>
+                    </div>
+                    <div style={{ padding: "12px", background: "#F7F6F2", borderRadius: "12px", border: "1px solid #E5E4DF" }}>
+                      <div style={{ fontSize: "0.72rem", color: "#5a6156", fontWeight: 600 }}>UK vs EU Health Spend / Capita</div>
+                      <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "4px" }}>
+                        UK ${macro.ukVsEuSpendOverall.ukSpend.toLocaleString()} vs EU ${macro.ukVsEuSpendOverall.euSpend.toLocaleString()}
+                      </div>
+                    </div>
+                    <div style={{ padding: "12px", background: "#F7F6F2", borderRadius: "12px", border: "1px solid #E5E4DF" }}>
+                      <div style={{ fontSize: "0.72rem", color: "#5a6156", fontWeight: 600 }}>Workforce Burnout Peak &amp; Corr</div>
+                      <div style={{ fontSize: "1.05rem", fontWeight: 700, marginTop: "4px" }}>
+                        Peak {macro.workforcePeakBurnout?.year ?? "—"} ({macro.workforcePeakBurnout?.avgBurnout ?? "—"}) · r={macro.vacancyBurnoutCorrelation}
+                      </div>
+                    </div>
+                    <div style={{ padding: "12px", background: "#F7F6F2", borderRadius: "12px", border: "1px solid #E5E4DF" }}>
+                      <div style={{ fontSize: "0.72rem", color: "#5a6156", fontWeight: 600 }}>UK vs EU Vacancy &amp; Post-2022 Burnout</div>
+                      <div style={{ fontSize: "0.95rem", fontWeight: 700, marginTop: "4px" }}>
+                        Vac: UK {macro.ukVsEuVacancy.ukVacancy}% / EU {macro.ukVsEuVacancy.euVacancy}% · ΔUK {macro.post2022BurnoutChange.ukDelta}
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 style={{ fontSize: "0.84rem", margin: "12px 0 8px" }}>
+                    Post-2021 Elective Waits (Nordics &amp; Germany) &amp; Top 2019→2021 Backlog Shifts
+                  </h3>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "14px" }}>
+                    {macro.nordicGermanyPost2021.map((n) => (
+                      <span key={n.iso3} className="dash-status-pill watch">
+                        {n.country}: {n.avgWaitPost2021} wks
+                      </span>
+                    ))}
+                  </div>
+
+                  <table className="dash-table">
+                    <thead>
+                      <tr>
+                        <th>Country (Top 8 Backlog Shifts)</th>
+                        <th>2019 Wait</th>
+                        <th>2021 Wait</th>
+                        <th>Delta</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {macro.elective2019vs2021.slice(0, 8).map((c) => (
+                        <tr key={c.iso3}>
+                          <td><strong>{c.country} ({c.iso3})</strong></td>
+                          <td>{c.wait2019} wks</td>
+                          <td>{c.wait2021} wks</td>
+                          <td>{c.delta >= 0 ? `+${c.delta}` : c.delta} wks</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p style={{ margin: "10px 0 0", fontSize: "0.72rem", color: "#6b7268" }}>
+                    {SYNTHETIC_FOOTER_LABEL}
+                  </p>
+                </section>
+
+                {/* 4. WHO Region Disease Trends & Cancer Note */}
+                <section className="dash-table-card">
+                  <div className="dash-panel-head">
+                    <h2 className="dash-panel-title">WHO Region Disease Trends &amp; Cancer Incidence</h2>
+                    <span className="dash-status-pill unknown">
+                      Cancer: High-Income {macro.cancerHighVsLowIncome.highIncomeRate}/100k vs Low-Income {macro.cancerHighVsLowIncome.lowIncomeRate}/100k
+                    </span>
+                  </div>
+                  <table className="dash-table">
+                    <thead>
+                      <tr>
+                        <th>WHO Region</th>
+                        <th>Cardiovascular Prevalence %</th>
+                        <th>Diabetes Prevalence %</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {macro.whoCardioDiabetes.map((w) => (
+                        <tr key={w.whoRegion}>
+                          <td><strong>{w.whoRegion}</strong></td>
+                          <td>{w.cardioPct}%</td>
+                          <td>{w.diabetesPct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p style={{ margin: "10px 0 0", fontSize: "0.72rem", color: "#6b7268" }}>
+                    Note: Cancer incidence reflects crude vs age-adjusted demographic differences across income groups. {SYNTHETIC_FOOTER_LABEL}
+                  </p>
+                </section>
+              </>
+            )}
+          </div>
         )}
       </main>
 
