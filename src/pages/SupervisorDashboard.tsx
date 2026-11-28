@@ -180,9 +180,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
   const handleAnomalyAction = async (
     id: string,
-    nextStatus: "Confirmed" | "Dismissed"
+    nextStatus: "Confirmed" | "Dismissed",
+    correctedPacks?: number
   ) => {
-    await store.resolveAnomaly(id, nextStatus);
+    await store.resolveAnomaly(id, nextStatus, correctedPacks);
   };
 
   return (
@@ -798,14 +799,25 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                       <td>{an.type}</td>
                       <td>{an.detail}</td>
                       <td>{an.status}</td>
-                      <td style={{ display: "flex", gap: "6px" }}>
+                      <td style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                         <button
                           type="button"
                           className="dash-pill-btn"
                           onClick={() => handleAnomalyAction(an.id, "Confirmed")}
                         >
-                          Confirm
+                          Confirm Value
                         </button>
+                        {an.suggestedPacks !== undefined && (
+                          <button
+                            type="button"
+                            className="btn-dark-pill"
+                            onClick={() =>
+                              handleAnomalyAction(an.id, "Confirmed", an.suggestedPacks)
+                            }
+                          >
+                            Apply Correction ({an.suggestedPacks})
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="dash-pill-btn"
@@ -857,7 +869,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
       {/* FOOTER */}
       <footer className="dash-footer-note">
-        Magani Supervisor Oversight &bull; Kenya &amp; Nigeria Health Authorities
+        Synthetic Case Study &amp; Simulated Facility Data &bull; Magani Supervisor Oversight
       </footer>
 
       {/* TRANSFER & DETAIL DRAWER */}
@@ -914,15 +926,35 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             </div>
 
             {selectedItem.status !== "healthy" && (
-              <button
-                type="button"
-                className="btn-dark-pill"
-                onClick={() => handleApproveTransfer(selectedItem)}
-              >
-                {selectedItem.status === "unknown"
-                  ? "Send SMS Reporting Reminder"
-                  : "Approve Transfer"}
-              </button>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <button
+                  type="button"
+                  className="btn-dark-pill"
+                  onClick={() => handleApproveTransfer(selectedItem)}
+                >
+                  {selectedItem.status === "unknown"
+                    ? "Send SMS Reporting Reminder"
+                    : "Approve Transfer"}
+                </button>
+                {selectedItem.status !== "unknown" && (
+                  <button
+                    type="button"
+                    className="dash-pill-btn"
+                    onClick={() => {
+                      void store.escalateToSupplier({
+                        facilityOrgCode: selectedItem.clinicCode ?? "",
+                        facilityName: selectedItem.facility,
+                        commodity: selectedItem.commodity,
+                        requestedUnits: parseInt(selectedItem.transferUnits, 10) || 40,
+                        facilityDsr: parseInt(selectedItem.dsrLabel, 10) || 5,
+                      });
+                      setSelectedItem(null);
+                    }}
+                  >
+                    Escalate to Medical Supplier
+                  </button>
+                )}
+              </div>
             )}
           </aside>
         </div>

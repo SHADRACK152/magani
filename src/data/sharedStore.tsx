@@ -21,7 +21,9 @@ export interface CommodityStockItem {
   dailyBurn: number;
   daysRemaining: number;
   leadTimeDays: number;
-  status: "critical" | "watch" | "healthy";
+  pStockout14: number;
+  pStockout21: number;
+  status: "critical" | "watch" | "healthy" | "unknown";
   time: string;
   peerMatch: string;
   supplierOrgCode?: string;
@@ -36,9 +38,23 @@ export interface StockEventRecord {
   packsCounted: number;
   dailyBurn: number;
   leadTimeDays: number;
+  channel: "pwa" | "sms";
+  client_ts: string;
+  received_ts: string;
   offlineQueued: boolean;
   synced: boolean;
   createdAt: string;
+}
+
+export interface ForecastRecord {
+  commodityId: string;
+  facilityOrgCode: string;
+  drugName: string;
+  dsr: number;
+  pStockout14: number;
+  pStockout21: number;
+  tier: "critical" | "watch" | "healthy" | "unknown";
+  updatedAt: string;
 }
 
 export interface SharedAnomalyItem {
@@ -47,6 +63,8 @@ export interface SharedAnomalyItem {
   facility: string;
   type: "Stock Identity" | "10x Typo" | "Missing Log";
   commodity: string;
+  reportedPacks?: number;
+  suggestedPacks?: number;
   detail: string;
   status: "Pending" | "Confirmed" | "Dismissed";
   createdAt: string;
@@ -123,6 +141,7 @@ export interface SharedStateSnapshot {
   facilities: FacilityRecord[];
   commodities: CommodityStockItem[];
   stockEvents: StockEventRecord[];
+  forecasts: ForecastRecord[];
   anomalies: SharedAnomalyItem[];
   transfers: SharedTransferItem[];
   supplierOrders: SharedSupplierOrder[];
@@ -136,6 +155,7 @@ function emptySharedState(): SharedStateSnapshot {
     facilities: [],
     commodities: [],
     stockEvents: [],
+    forecasts: [],
     anomalies: [],
     transfers: [],
     supplierOrders: [],
@@ -143,6 +163,32 @@ function emptySharedState(): SharedStateSnapshot {
     activities: [],
     supplierLeadTimeDays: 10,
   };
+}
+
+export function computeRiskTier(
+  daysRemaining: number,
+  leadTimeDays: number,
+  isUnknownFlagged = false
+): {
+  status: "critical" | "watch" | "healthy" | "unknown";
+  pStockout14: number;
+  pStockout21: number;
+} {
+  const pStockout14 =
+    daysRemaining <= 0 ? 1 : Math.min(0.99, Math.max(0.05, Number((1 - daysRemaining / 22).toFixed(2))));
+  const pStockout21 =
+    daysRemaining <= 0 ? 1 : Math.min(0.99, Math.max(0.05, Number((1 - daysRemaining / 30).toFixed(2))));
+
+  if (isUnknownFlagged) {
+    return { status: "unknown", pStockout14, pStockout21 };
+  }
+  if (daysRemaining < leadTimeDays || pStockout14 >= 0.6) {
+    return { status: "critical", pStockout14, pStockout21 };
+  }
+  if (pStockout21 >= 0.3 || daysRemaining <= 14) {
+    return { status: "watch", pStockout14, pStockout21 };
+  }
+  return { status: "healthy", pStockout14, pStockout21 };
 }
 
 function loadSharedState(): SharedStateSnapshot {
@@ -171,8 +217,12 @@ interface MaganiContextValue extends SharedStateSnapshot {
     dailyBurn: number;
     leadTimeDays: number;
     peerMatch: string;
+    channel?: "pwa" | "sms";
     offlineQueued: boolean;
     typoFlagged?: boolean;
+    flagAsUnknown?: boolean;
+    reportedPacks?: number;
+    suggestedPacks?: number;
     typoDetail?: string;
     supplierOrgCode?: string;
   }) => Promise<void>;
@@ -182,9 +232,22 @@ interface MaganiContextValue extends SharedStateSnapshot {
     facility: string;
     type: SharedAnomalyItem["type"];
     commodity: string;
+    reportedPacks?: number;
+    suggestedPacks?: number;
     detail: string;
   }) => Promise<void>;
-  resolveAnomaly: (id: string, status: "Confirmed" | "Dismissed") => Promise<void>;
+  resolveAnomaly: (
+    id: string,
+    status: "Confirmed" | "Dismissed",
+    correctedPacks?: number
+  ) => Promise<void>;
+  escalateToSupplier: (input: {
+    facilityOrgCode: string;
+    facilityName: string;
+    commodity: string;
+    requestedUnits: number;
+    facilityDsr: number;
+  }) => Promise<void>;
   requestPeerTransfer: (input: {
     cluster: ClusterScope;
     receivingClinicCode: string;
@@ -462,21 +525,26 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (stockData.ok && stockData.items) {
           setState((prev) => ({
             ...prev,
-            commodities: stockData.items!.map((s) => ({
-              id: String(s.id),
-              facilityOrgCode: s.facility_org_code,
-              facilityName: s.facility_name,
-              drugName: s.drug_name,
-              category: s.category,
-              currentPacks: s.current_packs,
-              dailyBurn: s.daily_burn,
-              daysRemaining: s.days_remaining,
-              leadTimeDays: s.lead_time_days,
-              status: s.status,
-              time: new Date(s.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-              peerMatch: s.peer_match || "Nearest Hub",
-              supplierOrgCode: s.supplier_org_code,
-            })),
+            commodities: stockData.items!.map((s) => {
+              const risk = computeRiskTier(s.days_remaining, s.lead_time_days, false);
+              return {
+                id: String(s.id),
+                facilityOrgCode: s.facility_org_code,
+                facilityName: s.facility_name,
+                drugName: s.drug_name,
+                category: s.category,
+                currentPacks: s.current_packs,
+                dailyBurn: s.daily_burn,
+                daysRemaining: s.days_remaining,
+                leadTimeDays: s.lead_time_days,
+                pStockout14: risk.pStockout14,
+                pStockout21: risk.pStockout21,
+                status: s.status,
+                time: new Date(s.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                peerMatch: s.peer_match || "Nearest Hub",
+                supplierOrgCode: s.supplier_org_code,
+              };
+            }),
           }));
         }
       }
@@ -493,6 +561,8 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       facility: string;
       type: SharedAnomalyItem["type"];
       commodity: string;
+      reportedPacks?: number;
+      suggestedPacks?: number;
       detail: string;
     }) => {
       let id = `an-${Date.now()}`;
@@ -524,6 +594,8 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             facility: input.facility,
             type: input.type,
             commodity: input.commodity,
+            reportedPacks: input.reportedPacks,
+            suggestedPacks: input.suggestedPacks,
             detail: input.detail,
             status: "Pending",
             createdAt: new Date().toISOString(),
@@ -545,25 +617,30 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dailyBurn: number;
       leadTimeDays: number;
       peerMatch: string;
+      channel?: "pwa" | "sms";
       offlineQueued: boolean;
       typoFlagged?: boolean;
+      flagAsUnknown?: boolean;
+      reportedPacks?: number;
+      suggestedPacks?: number;
       typoDetail?: string;
       supplierOrgCode?: string;
     }) => {
       const daysRemaining = Math.max(0, Math.round(input.packs / Math.max(1, input.dailyBurn)));
-      const status: "critical" | "watch" | "healthy" =
-        daysRemaining < input.leadTimeDays || daysRemaining < 7
-          ? "critical"
-          : daysRemaining <= 14
-            ? "watch"
-            : "healthy";
+      const { status, pStockout14, pStockout21 } = computeRiskTier(
+        daysRemaining,
+        input.leadTimeDays,
+        Boolean(input.flagAsUnknown)
+      );
 
       const eventId =
         typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
           : `ev-${Date.now()}`;
 
+      const nowIso = new Date().toISOString();
       const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const channel = input.channel ?? "pwa";
 
       setState((prev) => {
         const existingIdx = prev.commodities.findIndex(
@@ -571,8 +648,9 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             c.facilityOrgCode === input.facilityOrgCode &&
             c.drugName.toLowerCase() === input.drugName.toLowerCase()
         );
+        const itemId = existingIdx >= 0 ? prev.commodities[existingIdx].id : `al-${Date.now()}`;
         const updatedItem: CommodityStockItem = {
-          id: existingIdx >= 0 ? prev.commodities[existingIdx].id : `al-${Date.now()}`,
+          id: itemId,
           facilityOrgCode: input.facilityOrgCode,
           facilityName: input.facilityName,
           drugName: input.drugName,
@@ -581,6 +659,8 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           dailyBurn: input.dailyBurn,
           daysRemaining,
           leadTimeDays: input.leadTimeDays,
+          pStockout14,
+          pStockout21,
           status,
           time: nowTime,
           peerMatch: input.peerMatch,
@@ -592,6 +672,26 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ? prev.commodities.map((c, i) => (i === existingIdx ? updatedItem : c))
             : [updatedItem, ...prev.commodities];
 
+        const forecasts = [
+          {
+            commodityId: itemId,
+            facilityOrgCode: input.facilityOrgCode,
+            drugName: input.drugName,
+            dsr: daysRemaining,
+            pStockout14,
+            pStockout21,
+            tier: status,
+            updatedAt: nowIso,
+          },
+          ...prev.forecasts.filter(
+            (f) =>
+              !(
+                f.facilityOrgCode === input.facilityOrgCode &&
+                f.drugName.toLowerCase() === input.drugName.toLowerCase()
+              )
+          ),
+        ];
+
         const stockEvent: StockEventRecord = {
           id: eventId,
           facilityOrgCode: input.facilityOrgCode,
@@ -601,14 +701,53 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           packsCounted: input.packs,
           dailyBurn: input.dailyBurn,
           leadTimeDays: input.leadTimeDays,
+          channel,
+          client_ts: nowIso,
+          received_ts: input.offlineQueued ? "" : nowIso,
           offlineQueued: input.offlineQueued,
           synced: !input.offlineQueued,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
         };
+
+        // Auto-surface demand in Supplier Reorder Queue if DSR < lead time and not offline
+        const shouldAutoReorder = !input.offlineQueued && !input.flagAsUnknown && status === "critical";
+        const hasOpenOrder = prev.supplierOrders.some(
+          (o) =>
+            o.facilityOrgCode === input.facilityOrgCode &&
+            o.commodity.toLowerCase() === input.drugName.toLowerCase() &&
+            !o.dispatched
+        );
+        const supplierOrders =
+          shouldAutoReorder && !hasOpenOrder
+            ? [
+                {
+                  id: `rq-auto-${Date.now()}`,
+                  time: nowTime,
+                  facilityOrgCode: input.facilityOrgCode,
+                  facility: input.facilityName,
+                  supplierOrgCode: input.supplierOrgCode ?? "",
+                  supplierName: input.supplierOrgCode || "Assigned Supplier",
+                  commodity: input.drugName,
+                  batchId: "AUTO-RADAR",
+                  requestedUnits: Math.max(20, input.dailyBurn * input.leadTimeDays),
+                  depotAvailable: 0,
+                  unitLabel: "packs",
+                  facilityDsr: daysRemaining,
+                  dispatchWindow: `${prev.supplierLeadTimeDays}d standard`,
+                  leadTimeDays: prev.supplierLeadTimeDays,
+                  status: "critical" as const,
+                  dispatched: false,
+                  category: input.category,
+                },
+                ...prev.supplierOrders,
+              ]
+            : prev.supplierOrders;
 
         return {
           ...prev,
           commodities,
+          forecasts,
+          supplierOrders,
           stockEvents: [stockEvent, ...prev.stockEvents],
           activities: [
             {
@@ -616,9 +755,9 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               role: "clinic",
               title: input.offlineQueued
                 ? `Offline count queued (${input.drugName.split(" ")[0]})`
-                : `Count logged (${input.drugName.split(" ")[0]} · ${daysRemaining}d DSR)`,
+                : `Count logged via ${channel.toUpperCase()} (${input.drugName.split(" ")[0]} · ${daysRemaining}d DSR)`,
               timeAgo: "Just now",
-              kind: input.typoFlagged ? "typo" : "count",
+              kind: input.typoFlagged ? "typo" : channel === "sms" ? "sms" : "count",
             },
             ...prev.activities.slice(0, 29),
           ],
@@ -655,6 +794,8 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           facility: input.facilityName,
           type: "10x Typo",
           commodity: input.drugName,
+          reportedPacks: input.reportedPacks ?? input.packs,
+          suggestedPacks: input.suggestedPacks,
           detail: input.typoDetail,
         });
       }
@@ -663,23 +804,25 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const syncOfflineQueue = useCallback(async (facilityOrgCode: string) => {
-    let syncedCount = 0;
+    const nowIso = new Date().toISOString();
+    let queuedList: StockEventRecord[] = [];
     setState((prev) => {
-      const queued = prev.stockEvents.filter(
+      queuedList = prev.stockEvents.filter(
         (e) => e.facilityOrgCode === facilityOrgCode && e.offlineQueued && !e.synced
       );
-      syncedCount = queued.length;
-      if (syncedCount === 0) return prev;
+      if (queuedList.length === 0) return prev;
       return {
         ...prev,
         stockEvents: prev.stockEvents.map((e) =>
-          e.facilityOrgCode === facilityOrgCode && e.offlineQueued ? { ...e, synced: true } : e
+          e.facilityOrgCode === facilityOrgCode && e.offlineQueued
+            ? { ...e, synced: true, received_ts: nowIso }
+            : e
         ),
         activities: [
           {
             id: `act-${Date.now()}`,
             role: "clinic",
-            title: `Synced ${syncedCount} offline count(s) to Supervisor`,
+            title: `Synced ${queuedList.length} offline count(s) to Supervisor`,
             timeAgo: "Just now",
             kind: "count",
           },
@@ -687,11 +830,35 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ],
       };
     });
-    return syncedCount;
+
+    for (const ev of queuedList) {
+      const daysRemaining = Math.max(0, Math.round(ev.packsCounted / Math.max(1, ev.dailyBurn)));
+      const { status } = computeRiskTier(daysRemaining, ev.leadTimeDays, false);
+      try {
+        await fetch("/api/stock-counts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            facilityOrgCode: ev.facilityOrgCode,
+            facilityName: ev.facilityName,
+            drugName: ev.drugName,
+            category: ev.category,
+            currentPacks: ev.packsCounted,
+            dailyBurn: ev.dailyBurn,
+            daysRemaining,
+            leadTimeDays: ev.leadTimeDays,
+            status,
+          }),
+        });
+      } catch {
+        // ignore network error
+      }
+    }
+    return queuedList.length;
   }, []);
 
   const resolveAnomaly = useCallback(
-    async (id: string, status: "Confirmed" | "Dismissed") => {
+    async (id: string, status: "Confirmed" | "Dismissed", correctedPacks?: number) => {
       try {
         await fetch(`/api/anomalies/${encodeURIComponent(id)}`, {
           method: "PATCH",
@@ -701,16 +868,122 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         // ignore network
       }
+      setState((prev) => {
+        const target = prev.anomalies.find((a) => a.id === id);
+        const updatedAnomalies = prev.anomalies.map((a) =>
+          a.id === id ? { ...a, status } : a
+        );
+        const updatedCommodities = target
+          ? prev.commodities.map((c) => {
+              if (
+                c.facilityOrgCode === target.facilityOrgCode &&
+                c.drugName.toLowerCase() === target.commodity.toLowerCase()
+              ) {
+                const nextPacks =
+                  correctedPacks !== undefined ? correctedPacks : c.currentPacks;
+                const nextDsr = Math.max(0, Math.round(nextPacks / Math.max(1, c.dailyBurn)));
+                const risk = computeRiskTier(nextDsr, c.leadTimeDays, false);
+                return {
+                  ...c,
+                  currentPacks: nextPacks,
+                  daysRemaining: nextDsr,
+                  pStockout14: risk.pStockout14,
+                  pStockout21: risk.pStockout21,
+                  status: risk.status,
+                };
+              }
+              return c;
+            })
+          : prev.commodities;
+
+        return {
+          ...prev,
+          anomalies: updatedAnomalies,
+          commodities: updatedCommodities,
+          activities: [
+            {
+              id: `oa-${Date.now()}`,
+              role: "supervisor",
+              title:
+                correctedPacks !== undefined
+                  ? `Anomaly corrected (${target?.commodity.split(" ")[0] ?? ""} -> ${correctedPacks} packs)`
+                  : status === "Confirmed"
+                    ? `Anomaly confirmed (${target?.commodity.split(" ")[0] ?? ""})`
+                    : "Anomaly dismissed",
+              timeAgo: "Just now",
+              kind: "typo",
+            },
+            ...prev.activities.slice(0, 29),
+          ],
+        };
+      });
+    },
+    []
+  );
+
+  const escalateToSupplier = useCallback(
+    async (input: {
+      facilityOrgCode: string;
+      facilityName: string;
+      commodity: string;
+      requestedUnits: number;
+      facilityDsr: number;
+    }) => {
+      let id = `rq-esc-${Date.now()}`;
+      try {
+        const res = await fetch("/api/reorders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            facilityOrgCode: input.facilityOrgCode,
+            facilityName: input.facilityName,
+            supplierOrgCode: "",
+            commodity: input.commodity,
+            batchId: "SUP-ESCALATED",
+            requestedUnits: input.requestedUnits,
+            unitLabel: "packs",
+            facilityDsr: input.facilityDsr,
+            status: "critical",
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { item?: { id: number } };
+          if (data.item?.id) id = String(data.item.id);
+        }
+      } catch {
+        // fallback local
+      }
       setState((prev) => ({
         ...prev,
-        anomalies: prev.anomalies.map((a) => (a.id === id ? { ...a, status } : a)),
+        supplierOrders: [
+          {
+            id,
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            facilityOrgCode: input.facilityOrgCode,
+            facility: input.facilityName,
+            supplierOrgCode: "",
+            supplierName: "Escalated Priority",
+            commodity: input.commodity,
+            batchId: "SUP-ESCALATED",
+            requestedUnits: input.requestedUnits,
+            depotAvailable: 0,
+            unitLabel: "packs",
+            facilityDsr: input.facilityDsr,
+            dispatchWindow: `${prev.supplierLeadTimeDays}d priority`,
+            leadTimeDays: prev.supplierLeadTimeDays,
+            status: "critical",
+            dispatched: false,
+            category: "General",
+          },
+          ...prev.supplierOrders,
+        ],
         activities: [
           {
             id: `oa-${Date.now()}`,
             role: "supervisor",
-            title: status === "Confirmed" ? "Anomaly confirmed" : "Anomaly dismissed",
+            title: `Escalated ${input.commodity.split(" ")[0]} reorder to Supplier`,
             timeAgo: "Just now",
-            kind: "typo",
+            kind: "transfer",
           },
           ...prev.activities.slice(0, 29),
         ],
@@ -1003,11 +1276,21 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       supplierOrders: prev.supplierOrders.map((o) =>
         o.dispatched ? o : { ...o, leadTimeDays: clean, dispatchWindow: `${clean}d standard` }
       ),
+      commodities: prev.commodities.map((c) => {
+        const risk = computeRiskTier(c.daysRemaining, clean, c.status === "unknown");
+        return {
+          ...c,
+          leadTimeDays: clean,
+          pStockout14: risk.pStockout14,
+          pStockout21: risk.pStockout21,
+          status: risk.status,
+        };
+      }),
       activities: [
         {
           id: `sa-${Date.now()}`,
           role: "supplier",
-          title: `Lead time updated to ${clean} days`,
+          title: `Lead time updated to ${clean} days (risk tiers recalculated)`,
           timeAgo: "Just now",
           kind: "dispatch",
         },
@@ -1093,6 +1376,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         syncOfflineQueue,
         reportAnomaly,
         resolveAnomaly,
+        escalateToSupplier,
         requestPeerTransfer,
         approvePeerTransfer,
         createSupplierReorder,

@@ -104,6 +104,9 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const [countInput, setCountInput] = useState("");
   const [dailyBurnInput, setDailyBurnInput] = useState("5");
   const [leadTimeInput, setLeadTimeInput] = useState(String(store.supplierLeadTimeDays || 10));
+  const [countChannel, setCountChannel] = useState<"pwa" | "sms">(
+    session?.roleConfig?.offlinePref === "sms" ? "sms" : "pwa"
+  );
   const [typoSuggestion, setTypoSuggestion] = useState<number | null>(null);
 
   // Request Medicine from Supplier Modal
@@ -167,6 +170,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const criticalCount = alerts.filter((a) => a.status === "critical").length;
   const watchCount = alerts.filter((a) => a.status === "watch").length;
   const healthyCount = alerts.filter((a) => a.status === "healthy").length;
+  const unknownCount = alerts.filter((a) => a.status === "unknown").length;
   const pendingTransfersCount = transfers.filter((t) => t.approvalStatus === "Pending").length;
   const avgDays =
     alerts.length > 0
@@ -225,7 +229,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         depotAvailable: matched.depot_stock,
         unitLabel: matched.unit,
         facilityDsr: alert.daysRemaining,
-        status: alert.status === "healthy" ? "watch" : alert.status,
+        status: alert.status === "healthy" || alert.status === "unknown" ? "watch" : alert.status,
         category: alert.category,
       });
     }
@@ -240,7 +244,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       travelLabel: session?.roleConfig?.hubTravelMins
         ? `${session.roleConfig.hubTravelMins} min from ${session.roleConfig.nearestHub || "Hub"}`
         : "20 min transfer ready",
-      status: alert.status === "healthy" ? "watch" : alert.status,
+      status: alert.status === "healthy" || alert.status === "unknown" ? "watch" : alert.status,
     });
     setSelectedAlert(null);
   };
@@ -264,13 +268,17 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       depotAvailable: chosen.depot_stock,
       unitLabel: chosen.unit,
       facilityDsr: existing?.daysRemaining ?? 0,
-      status: existing?.status === "healthy" ? "watch" : existing?.status ?? "critical",
+      status: existing?.status === "healthy" || existing?.status === "unknown" ? "watch" : existing?.status ?? "critical",
       category: chosen.category,
     });
     setShowReorderModal(false);
   };
 
-  const handleCountSubmit = async (e: React.FormEvent, overrideValue?: number) => {
+  const handleCountSubmit = async (
+    e: React.FormEvent,
+    overrideValue?: number,
+    flagForReview = false
+  ) => {
     e.preventDefault();
     const drugName = countDrug.trim();
     const numeric = overrideValue ?? Number(countInput);
@@ -287,7 +295,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       ((numeric > 0 && numeric <= existing!.currentPacks / 8) ||
         numeric >= existing!.currentPacks * 5);
 
-    if (existing && overrideValue === undefined && isTypoTriggered) {
+    if (existing && overrideValue === undefined && !flagForReview && isTypoTriggered) {
       const suggested =
         numeric <= existing.currentPacks / 8
           ? numeric * 10
@@ -309,11 +317,15 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       peerMatch: session?.roleConfig?.nearestHub
         ? `${session.roleConfig.nearestHub} (${session.roleConfig.hubTravelMins ?? 20} min)`
         : "No peer hub linked",
+      channel: countChannel,
       offlineQueued: isOffline,
-      typoFlagged: overrideValue !== undefined || isTypoTriggered,
+      typoFlagged: flagForReview || isTypoTriggered,
+      flagAsUnknown: flagForReview,
+      reportedPacks: numeric,
+      suggestedPacks: typoSuggestion ?? existing?.currentPacks,
       typoDetail:
-        overrideValue !== undefined || isTypoTriggered
-          ? `Logged ${numeric} packs of ${drugName} (previous baseline ${existing?.currentPacks ?? 0} packs).`
+        flagForReview || isTypoTriggered
+          ? `Entered ${numeric} packs of ${drugName} (usual baseline ~${existing?.currentPacks ?? 0} packs).`
           : undefined,
       supplierOrgCode: chosenCatalog?.supplier_org_code,
     });
@@ -462,32 +474,44 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            className={`dash-offline-btn ${isOffline ? "" : "is-synced"}`}
-            onClick={() => {
-              void handleToggleOffline();
-            }}
-            aria-pressed={isOffline}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              {isOffline ? (
-                <>
-                  <path d="M2 5.5a9 9 0 0112 0M4.5 8.5a5.5 5.5 0 017 0M8 12.5h.01" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                  <path d="M2 2l12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                </>
-              ) : (
-                <path d="M3 8.5l3.2 3.2L13 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-            </svg>
-            <span>
-              {isOffline
-                ? `Offline Mode (${offlineQueuedCount} queued)`
-                : offlineQueuedCount > 0
-                  ? `Sync (${offlineQueuedCount} pending)`
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={`dash-offline-btn ${isOffline ? "" : "is-synced"}`}
+              onClick={() => {
+                void handleToggleOffline();
+              }}
+              aria-pressed={isOffline}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                {isOffline ? (
+                  <>
+                    <path d="M2 5.5a9 9 0 0112 0M4.5 8.5a5.5 5.5 0 017 0M8 12.5h.01" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    <path d="M2 2l12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  </>
+                ) : (
+                  <path d="M3 8.5l3.2 3.2L13 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                )}
+              </svg>
+              <span>
+                {isOffline
+                  ? `Offline • ${offlineQueuedCount} waiting to sync`
                   : "Synced"}
-            </span>
-          </button>
+              </span>
+            </button>
+            {offlineQueuedCount > 0 && (
+              <button
+                type="button"
+                className="btn-dark-pill"
+                onClick={() => {
+                  setIsOffline(false);
+                  void store.syncOfflineQueue(orgId).then(() => store.refreshFromApi(orgId, undefined));
+                }}
+              >
+                Sync Now ({offlineQueuedCount})
+              </button>
+            )}
+          </div>
         </section>
 
         {activeTab === "dashboard" && (
@@ -659,9 +683,21 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                         <span className="dash-alert-status-col">
                           <span className={`dash-status-pill ${alert.status}`}>
                             <span aria-hidden="true">
-                              {alert.status === "critical" ? "!" : alert.status === "watch" ? "•" : "✓"}
+                              {alert.status === "critical"
+                                ? "!"
+                                : alert.status === "watch"
+                                  ? "•"
+                                  : alert.status === "unknown"
+                                    ? "?"
+                                    : "✓"}
                             </span>
-                            {alert.status === "critical" ? "Critical" : alert.status === "watch" ? "Watch" : "Healthy"}
+                            {alert.status === "critical"
+                              ? "Critical"
+                              : alert.status === "watch"
+                                ? "Watch"
+                                : alert.status === "unknown"
+                                  ? "Unknown"
+                                  : "Healthy"}
                           </span>
                           <span className="dash-alert-context">
                             {alert.daysRemaining}d left · Lead {alert.leadTimeDays}d
@@ -814,7 +850,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                         <span className="dash-legend-dot" style={{ background: "#6B7280" }} />
                         Unknown
                       </span>
-                      <span className="dash-legend-count">0</span>
+                      <span className="dash-legend-count">{unknownCount}</span>
                     </div>
                   </div>
                 </div>
@@ -1347,27 +1383,46 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                     onChange={(e) => setLeadTimeInput(e.target.value)}
                   />
                 </label>
+                <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Reporting Channel
+                  <select
+                    className="auth-input auth-select"
+                    style={{ marginTop: "6px" }}
+                    value={countChannel}
+                    onChange={(e) => setCountChannel(e.target.value as "pwa" | "sms")}
+                  >
+                    <option value="pwa">Offline PWA</option>
+                    <option value="sms">SMS Fallback</option>
+                  </select>
+                </label>
               </div>
 
               {typoSuggestion !== null && (
                 <div className="dash-typo-box" role="alert">
                   <span>
-                    <strong>10x Typo Check:</strong> Did you mean <strong>{typoSuggestion}</strong> packs?
+                    <strong>10x Typo Check:</strong> You entered <strong>{countInput}</strong> — usual baseline is ~<strong>{typoSuggestion}</strong> packs. Did you mean <strong>{typoSuggestion}</strong>?
                   </span>
                   <div className="dash-typo-actions">
                     <button
                       type="button"
                       className="btn-dark-pill"
-                      onClick={(e) => handleCountSubmit(e, typoSuggestion)}
+                      onClick={(e) => handleCountSubmit(e, typoSuggestion, false)}
                     >
-                      Use {typoSuggestion}
+                      Correct ({typoSuggestion})
                     </button>
                     <button
                       type="button"
                       className="dash-pill-btn"
-                      onClick={(e) => handleCountSubmit(e, Number(countInput))}
+                      onClick={(e) => handleCountSubmit(e, Number(countInput), false)}
                     >
-                      Keep {countInput}
+                      Confirm as True
+                    </button>
+                    <button
+                      type="button"
+                      className="dash-pill-btn"
+                      onClick={(e) => handleCountSubmit(e, Number(countInput), true)}
+                    >
+                      Flag for Review
                     </button>
                   </div>
                 </div>
