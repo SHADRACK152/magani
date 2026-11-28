@@ -20,14 +20,7 @@ dotenv.config();
 
 const app = express();
 
-// Vercel passes the full request URL (e.g., /api/auth/login). Strip the leading '/api'
-app.use((req, res, next) => {
-  if (req.path.startsWith('/api')) {
-    // Adjust URL for Express routes defined without the '/api' prefix
-    req.url = req.path.replace(/^\/api/, '') || '/';
-  }
-  next();
-});
+
 const PORT = Number(process.env.API_PORT || 3001);
 
 app.use(express.json());
