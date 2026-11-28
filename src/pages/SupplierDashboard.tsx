@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
 import { useMaganiStore } from "../data/sharedStore";
 import type {
   CatalogItem,
@@ -36,14 +35,12 @@ interface SupplierDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
-  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
-  onSwitchRole,
 }) => {
   const orgId = session?.orgId ?? "SUP-KE-81847";
   const supplierName = session?.organizationName ?? "Medical Supplier";
@@ -403,9 +400,6 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
-        {onSwitchRole && (
-          <RoleSwitcherBar currentRole="supplier" onSwitchRole={onSwitchRole} />
-        )}
         {/* 2. GREETING & STATUS HEADER */}
         <section className="dash-greeting-row">
           <div>

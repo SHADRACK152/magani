@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
 import { useMaganiStore } from "../data/sharedStore";
 import type {
   ClusterScope,
@@ -15,7 +14,6 @@ interface SupervisorDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
-  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 const STATUS_PRIORITY: Record<OversightQueueItem["status"], number> = {
@@ -29,7 +27,6 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
-  onSwitchRole,
 }) => {
   const supervisorName = session?.organizationName ?? "Sub-County & LGA Supervisor";
   const jurisdiction = session?.jurisdiction ?? "";
@@ -289,9 +286,6 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
-        {onSwitchRole && (
-          <RoleSwitcherBar currentRole="supervisor" onSwitchRole={onSwitchRole} />
-        )}
         {/* 2. GREETING & SCOPE HEADER */}
         <section className="dash-greeting-row">
           <div>

@@ -723,6 +723,99 @@ app.patch("/api/transfers/:id/approve", async (req, res) => {
   }
 });
 
+// ─── CLINIC STOCK COUNTS (DB-BACKED) ────────────────────────
+app.get("/api/stock-counts", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const facilityOrgCode = typeof req.query.facilityOrgCode === "string"
+      ? req.query.facilityOrgCode.trim()
+      : "";
+    const rows = facilityOrgCode
+      ? await sql`
+          SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
+                 daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+          FROM clinic_stock_counts
+          WHERE facility_org_code = ${facilityOrgCode}
+          ORDER BY updated_at DESC
+        `
+      : await sql`
+          SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
+                 daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+          FROM clinic_stock_counts
+          ORDER BY updated_at DESC
+        `;
+    res.json({ ok: true, items: rows });
+  } catch (err) {
+    console.error("Stock counts fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load clinic stock counts." });
+  }
+});
+
+app.post("/api/stock-counts", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const {
+      facilityOrgCode,
+      facilityName,
+      drugName,
+      category = "Antimal.",
+      currentPacks = 0,
+      dailyBurn = 5,
+      daysRemaining = 0,
+      leadTimeDays = 10,
+      status = "healthy",
+      peerMatch = "",
+      supplierOrgCode = "",
+    } = req.body as {
+      facilityOrgCode?: string;
+      facilityName?: string;
+      drugName?: string;
+      category?: string;
+      currentPacks?: number;
+      dailyBurn?: number;
+      daysRemaining?: number;
+      leadTimeDays?: number;
+      status?: string;
+      peerMatch?: string;
+      supplierOrgCode?: string;
+    };
+
+    if (!facilityOrgCode?.trim() || !facilityName?.trim() || !drugName?.trim()) {
+      res.status(400).json({ ok: false, error: "Facility and drug name are required." });
+      return;
+    }
+
+    const rows = await sql`
+      INSERT INTO clinic_stock_counts (
+        facility_org_code, facility_name, drug_name, category, current_packs,
+        daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+      )
+      VALUES (
+        ${facilityOrgCode.trim()}, ${facilityName.trim()}, ${drugName.trim()}, ${category.trim()},
+        ${Math.max(0, Number(currentPacks) || 0)}, ${Math.max(1, Number(dailyBurn) || 1)},
+        ${Math.max(0, Number(daysRemaining) || 0)}, ${Math.max(1, Number(leadTimeDays) || 10)},
+        ${status}, ${peerMatch}, ${supplierOrgCode.trim()}, NOW()
+      )
+      ON CONFLICT (facility_org_code, drug_name) DO UPDATE
+      SET category = EXCLUDED.category,
+          current_packs = EXCLUDED.current_packs,
+          daily_burn = EXCLUDED.daily_burn,
+          days_remaining = EXCLUDED.days_remaining,
+          lead_time_days = EXCLUDED.lead_time_days,
+          status = EXCLUDED.status,
+          peer_match = EXCLUDED.peer_match,
+          supplier_org_code = EXCLUDED.supplier_org_code,
+          updated_at = NOW()
+      RETURNING id, facility_org_code, facility_name, drug_name, category, current_packs,
+                daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+    `;
+    res.status(201).json({ ok: true, item: rows[0] });
+  } catch (err) {
+    console.error("Stock count save error:", err);
+    res.status(500).json({ ok: false, error: "Failed to save stock count." });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`Magani API server running on http://localhost:${PORT}`);
 });

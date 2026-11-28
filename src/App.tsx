@@ -21,7 +21,6 @@ import {
   type MaganiSession,
 } from "./data/sessionStore";
 import { MaganiProvider } from "./data/sharedStore";
-import type { DashboardRoleView } from "./components/RoleSwitcherBar";
 import { TRANSLATIONS } from "./data/translations";
 import type { LanguageCode, ModalKind } from "./types";
 
@@ -120,12 +119,6 @@ export const App: React.FC = () => {
     return () => observer.disconnect();
   }, [page]);
 
-  const handleSwitchRole = (role: DashboardRoleView) => {
-    if (role === "supplier") navigate("supplier-dashboard");
-    else if (role === "supervisor") navigate("supervisor-dashboard");
-    else navigate("dashboard");
-  };
-
   if (page === "auth") {
     return (
       <MaganiProvider>
@@ -145,7 +138,6 @@ export const App: React.FC = () => {
           session={session}
           onBackHome={() => navigate("landing")}
           onSignOut={handleSignOut}
-          onSwitchRole={handleSwitchRole}
         />
       </MaganiProvider>
     );
@@ -158,7 +150,6 @@ export const App: React.FC = () => {
           session={session}
           onBackHome={() => navigate("landing")}
           onSignOut={handleSignOut}
-          onSwitchRole={handleSwitchRole}
         />
       </MaganiProvider>
     );
@@ -171,7 +162,6 @@ export const App: React.FC = () => {
           session={session}
           onBackHome={() => navigate("landing")}
           onSignOut={handleSignOut}
-          onSwitchRole={handleSwitchRole}
         />
       </MaganiProvider>
     );

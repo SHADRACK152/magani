@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
 import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -25,14 +24,12 @@ interface ClinicDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
-  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
-  onSwitchRole,
 }) => {
   const orgId = session?.orgId ?? "CLN-KE-73442";
   const facilityName = session?.organizationName ?? "My Facility";
@@ -453,9 +450,6 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
-        {onSwitchRole && (
-          <RoleSwitcherBar currentRole="clinic" onSwitchRole={onSwitchRole} />
-        )}
         {/* 2. GREETING & STATUS HEADER */}
         <section className="dash-greeting-row">
           <div>

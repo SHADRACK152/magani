@@ -261,7 +261,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const refreshFromApi = useCallback(async (clinicOrgCode?: string, supplierOrgCode?: string) => {
     setSyncing(true);
     try {
-      const [supRes, conRes, reqRes, anomRes, trRes] = await Promise.all([
+      const [supRes, conRes, reqRes, anomRes, trRes, stockRes] = await Promise.all([
         fetch("/api/suppliers"),
         fetch(
           clinicOrgCode
@@ -277,6 +277,11 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
         fetch("/api/anomalies"),
         fetch("/api/transfers"),
+        fetch(
+          clinicOrgCode
+            ? `/api/stock-counts?facilityOrgCode=${encodeURIComponent(clinicOrgCode)}`
+            : "/api/stock-counts"
+        ),
       ]);
 
       if (supRes.ok) {
@@ -434,6 +439,47 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }));
         }
       }
+
+      if (stockRes.ok) {
+        const stockData = (await stockRes.json()) as {
+          ok?: boolean;
+          items?: {
+            id: number;
+            facility_org_code: string;
+            facility_name: string;
+            drug_name: string;
+            category: string;
+            current_packs: number;
+            daily_burn: number;
+            days_remaining: number;
+            lead_time_days: number;
+            status: "critical" | "watch" | "healthy";
+            peer_match: string;
+            supplier_org_code: string;
+            updated_at: string;
+          }[];
+        };
+        if (stockData.ok && stockData.items) {
+          setState((prev) => ({
+            ...prev,
+            commodities: stockData.items!.map((s) => ({
+              id: String(s.id),
+              facilityOrgCode: s.facility_org_code,
+              facilityName: s.facility_name,
+              drugName: s.drug_name,
+              category: s.category,
+              currentPacks: s.current_packs,
+              dailyBurn: s.daily_burn,
+              daysRemaining: s.days_remaining,
+              leadTimeDays: s.lead_time_days,
+              status: s.status,
+              time: new Date(s.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              peerMatch: s.peer_match || "Nearest Hub",
+              supplierOrgCode: s.supplier_org_code,
+            })),
+          }));
+        }
+      }
     } catch {
       // keep existing local state if API unreachable
     } finally {
@@ -578,6 +624,30 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ],
         };
       });
+
+      if (!input.offlineQueued) {
+        try {
+          await fetch("/api/stock-counts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              facilityOrgCode: input.facilityOrgCode,
+              facilityName: input.facilityName,
+              drugName: input.drugName,
+              category: input.category,
+              currentPacks: input.packs,
+              dailyBurn: input.dailyBurn,
+              daysRemaining,
+              leadTimeDays: input.leadTimeDays,
+              status,
+              peerMatch: input.peerMatch,
+              supplierOrgCode: input.supplierOrgCode ?? "",
+            }),
+          });
+        } catch {
+          // fallback local
+        }
+      }
 
       if (input.typoFlagged && input.typoDetail) {
         await reportAnomaly({

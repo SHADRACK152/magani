@@ -155,5 +155,24 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS clinic_stock_counts (
+      id SERIAL PRIMARY KEY,
+      facility_org_code TEXT NOT NULL,
+      facility_name TEXT NOT NULL,
+      drug_name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Antimal.',
+      current_packs INTEGER NOT NULL DEFAULT 0,
+      daily_burn INTEGER NOT NULL DEFAULT 5,
+      days_remaining INTEGER NOT NULL DEFAULT 0,
+      lead_time_days INTEGER NOT NULL DEFAULT 10,
+      status TEXT NOT NULL DEFAULT 'healthy',
+      peer_match TEXT NOT NULL DEFAULT '',
+      supplier_org_code TEXT NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (facility_org_code, drug_name)
+    )
+  `;
+
   initialized = true;
 }
