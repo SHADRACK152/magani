@@ -269,6 +269,9 @@ app.get("/api/catalog", async (req, res) => {
     const supplierOrgCode = typeof req.query.supplierOrgCode === "string"
       ? req.query.supplierOrgCode.trim()
       : "";
+    const clinicOrgCode = typeof req.query.clinicOrgCode === "string"
+      ? req.query.clinicOrgCode.trim()
+      : "";
     const rows = supplierOrgCode
       ? await sql`
           SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
@@ -276,11 +279,21 @@ app.get("/api/catalog", async (req, res) => {
           WHERE supplier_org_code = ${supplierOrgCode}
           ORDER BY created_at DESC
         `
-      : await sql`
-          SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
-          FROM supplier_catalog
-          ORDER BY name ASC, created_at DESC
-        `;
+      : clinicOrgCode
+        ? await sql`
+            SELECT c.id, c.sku, c.name, c.category, c.depot_stock, c.unit, c.nearest_expiry, c.expiry_risk, c.supplier_org_code, c.supplier_name
+            FROM supplier_catalog c
+            INNER JOIN supplier_contracts sc
+              ON sc.supplier_org_code = c.supplier_org_code
+             AND sc.clinic_org_code = ${clinicOrgCode}
+             AND sc.status = 'Active'
+            ORDER BY c.name ASC, c.created_at DESC
+          `
+        : await sql`
+            SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+            FROM supplier_catalog
+            ORDER BY name ASC, created_at DESC
+          `;
     res.json({ ok: true, items: rows });
   } catch (err) {
     console.error("Catalog fetch error:", err);
@@ -466,6 +479,247 @@ app.patch("/api/reorders/:id/dispatch", async (req, res) => {
   } catch (err) {
     console.error("Dispatch error:", err);
     res.status(500).json({ ok: false, error: "Failed to schedule dispatch." });
+  }
+});
+
+// ─── SUPPLIER DIRECTORY & CLINIC CONTRACTS ──────────────────
+app.get("/api/suppliers", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`
+      SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
+             o.contact_person, o.created_at,
+             COUNT(c.id)::int AS catalog_count
+      FROM organizations o
+      LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+      WHERE o.org_type = 'supplier'
+      GROUP BY o.id
+      ORDER BY o.created_at DESC
+    `;
+    res.json({ ok: true, suppliers: rows });
+  } catch (err) {
+    console.error("Suppliers fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load suppliers directory." });
+  }
+});
+
+app.get("/api/contracts", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const clinicOrgCode = typeof req.query.clinicOrgCode === "string" ? req.query.clinicOrgCode.trim() : "";
+    const supplierOrgCode = typeof req.query.supplierOrgCode === "string" ? req.query.supplierOrgCode.trim() : "";
+    const rows = clinicOrgCode
+      ? await sql`
+          SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+          FROM supplier_contracts
+          WHERE clinic_org_code = ${clinicOrgCode}
+          ORDER BY signed_at DESC
+        `
+      : supplierOrgCode
+        ? await sql`
+            SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+            FROM supplier_contracts
+            WHERE supplier_org_code = ${supplierOrgCode}
+            ORDER BY signed_at DESC
+          `
+        : await sql`
+            SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+            FROM supplier_contracts
+            ORDER BY signed_at DESC
+          `;
+    res.json({ ok: true, contracts: rows });
+  } catch (err) {
+    console.error("Contracts fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load contracts." });
+  }
+});
+
+app.post("/api/contracts", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const { clinicOrgCode, clinicName, supplierOrgCode, supplierName, signedBy = "" } = req.body as {
+      clinicOrgCode?: string;
+      clinicName?: string;
+      supplierOrgCode?: string;
+      supplierName?: string;
+      signedBy?: string;
+    };
+    if (!clinicOrgCode?.trim() || !supplierOrgCode?.trim()) {
+      res.status(400).json({ ok: false, error: "Clinic and Supplier codes are required." });
+      return;
+    }
+    const rows = await sql`
+      INSERT INTO supplier_contracts (clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status)
+      VALUES (${clinicOrgCode.trim()}, ${(clinicName || clinicOrgCode).trim()}, ${supplierOrgCode.trim()}, ${(supplierName || supplierOrgCode).trim()}, ${signedBy.trim()}, 'Active')
+      ON CONFLICT (clinic_org_code, supplier_org_code) DO UPDATE
+      SET status = 'Active', signed_by = EXCLUDED.signed_by, signed_at = NOW()
+      RETURNING id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+    `;
+    res.status(201).json({ ok: true, contract: rows[0] });
+  } catch (err) {
+    console.error("Contract sign error:", err);
+    res.status(500).json({ ok: false, error: "Failed to sign supplier contract." });
+  }
+});
+
+// ─── ANOMALIES & PEER TRANSFERS (SHARED OVERSIGHT) ───────────
+app.get("/api/anomalies", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`
+      SELECT id, facility_org_code, facility_name, type, detail, commodity, status, created_at
+      FROM anomaly_flags
+      ORDER BY created_at DESC
+    `;
+    res.json({ ok: true, items: rows });
+  } catch (err) {
+    console.error("Anomalies fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load anomalies." });
+  }
+});
+
+app.post("/api/anomalies", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const { facilityOrgCode = "", facilityName, type, detail, commodity = "" } = req.body as {
+      facilityOrgCode?: string;
+      facilityName?: string;
+      type?: string;
+      detail?: string;
+      commodity?: string;
+    };
+    if (!facilityName?.trim() || !type?.trim() || !detail?.trim()) {
+      res.status(400).json({ ok: false, error: "Facility name, type, and detail are required." });
+      return;
+    }
+    const rows = await sql`
+      INSERT INTO anomaly_flags (facility_org_code, facility_name, type, detail, commodity, status)
+      VALUES (${facilityOrgCode.trim()}, ${facilityName.trim()}, ${type.trim()}, ${detail.trim()}, ${commodity.trim()}, 'Pending')
+      RETURNING id, facility_org_code, facility_name, type, detail, commodity, status, created_at
+    `;
+    res.status(201).json({ ok: true, item: rows[0] });
+  } catch (err) {
+    console.error("Anomaly create error:", err);
+    res.status(500).json({ ok: false, error: "Failed to log anomaly." });
+  }
+});
+
+app.patch("/api/anomalies/:id", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const id = Number(req.params.id);
+    const { status } = req.body as { status?: string };
+    if (!Number.isFinite(id) || !status) {
+      res.status(400).json({ ok: false, error: "Invalid anomaly update." });
+      return;
+    }
+    const rows = await sql`
+      UPDATE anomaly_flags
+      SET status = ${status}
+      WHERE id = ${id}
+      RETURNING id, facility_org_code, facility_name, type, detail, commodity, status, created_at
+    `;
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, error: "Anomaly not found." });
+      return;
+    }
+    res.json({ ok: true, item: rows[0] });
+  } catch (err) {
+    console.error("Anomaly update error:", err);
+    res.status(500).json({ ok: false, error: "Failed to update anomaly." });
+  }
+});
+
+app.get("/api/transfers", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`
+      SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+             transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
+      FROM peer_transfers
+      ORDER BY created_at DESC
+    `;
+    res.json({ ok: true, items: rows });
+  } catch (err) {
+    console.error("Transfers fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load transfers." });
+  }
+});
+
+app.post("/api/transfers", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const {
+      cluster = "Kenya — Tana River Cluster",
+      receivingClinicCode = "",
+      receivingClinic,
+      donorClinic = "Nearest Hub",
+      commodity,
+      transferUnits = "40 packs",
+      dsrDays = 5,
+      travelLabel = "20 min transfer ready",
+      donorPostBuffer = "22 days remaining after transfer",
+      expiryCheck = "Verified",
+      status = "critical",
+    } = req.body as {
+      cluster?: string;
+      receivingClinicCode?: string;
+      receivingClinic?: string;
+      donorClinic?: string;
+      commodity?: string;
+      transferUnits?: string;
+      dsrDays?: number;
+      travelLabel?: string;
+      donorPostBuffer?: string;
+      expiryCheck?: string;
+      status?: string;
+    };
+    if (!receivingClinic?.trim() || !commodity?.trim()) {
+      res.status(400).json({ ok: false, error: "Receiving clinic and commodity are required." });
+      return;
+    }
+    const rows = await sql`
+      INSERT INTO peer_transfers (
+        cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+        transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status
+      )
+      VALUES (
+        ${cluster}, ${receivingClinicCode.trim()}, ${receivingClinic.trim()}, ${donorClinic.trim()}, ${commodity.trim()},
+        ${transferUnits}, ${Math.max(0, Number(dsrDays) || 0)}, ${travelLabel}, ${donorPostBuffer}, ${expiryCheck}, ${status}
+      )
+      RETURNING id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+                transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
+    `;
+    res.status(201).json({ ok: true, item: rows[0] });
+  } catch (err) {
+    console.error("Transfer create error:", err);
+    res.status(500).json({ ok: false, error: "Failed to create peer transfer." });
+  }
+});
+
+app.patch("/api/transfers/:id/approve", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id)) {
+      res.status(400).json({ ok: false, error: "Invalid transfer ID." });
+      return;
+    }
+    const rows = await sql`
+      UPDATE peer_transfers
+      SET status = 'healthy', travel_label = 'Approved · Dispatching'
+      WHERE id = ${id}
+      RETURNING id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+                transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
+    `;
+    if (rows.length === 0) {
+      res.status(404).json({ ok: false, error: "Transfer not found." });
+      return;
+    }
+    res.json({ ok: true, item: rows[0] });
+  } catch (err) {
+    console.error("Transfer approve error:", err);
+    res.status(500).json({ ok: false, error: "Failed to approve transfer." });
   }
 });
 

@@ -110,5 +110,50 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS supplier_contracts (
+      id SERIAL PRIMARY KEY,
+      clinic_org_code TEXT NOT NULL,
+      clinic_name TEXT NOT NULL,
+      supplier_org_code TEXT NOT NULL,
+      supplier_name TEXT NOT NULL,
+      signed_by TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Active',
+      signed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (clinic_org_code, supplier_org_code)
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS anomaly_flags (
+      id SERIAL PRIMARY KEY,
+      facility_org_code TEXT NOT NULL,
+      facility_name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      commodity TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS peer_transfers (
+      id SERIAL PRIMARY KEY,
+      cluster TEXT NOT NULL DEFAULT 'Kenya — Regional Cluster',
+      receiving_clinic_code TEXT NOT NULL DEFAULT '',
+      receiving_clinic TEXT NOT NULL,
+      donor_clinic TEXT NOT NULL,
+      commodity TEXT NOT NULL,
+      transfer_units TEXT NOT NULL DEFAULT '40 packs',
+      dsr_days INTEGER NOT NULL DEFAULT 5,
+      travel_label TEXT NOT NULL DEFAULT '20 min transfer ready',
+      donor_post_buffer TEXT NOT NULL DEFAULT '20 days remaining after transfer',
+      expiry_check TEXT NOT NULL DEFAULT 'Verified',
+      status TEXT NOT NULL DEFAULT 'critical',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
   initialized = true;
 }

@@ -20,6 +20,8 @@ import {
   saveSession,
   type MaganiSession,
 } from "./data/sessionStore";
+import { MaganiProvider } from "./data/sharedStore";
+import type { DashboardRoleView } from "./components/RoleSwitcherBar";
 import { TRANSLATIONS } from "./data/translations";
 import type { LanguageCode, ModalKind } from "./types";
 
@@ -118,45 +120,60 @@ export const App: React.FC = () => {
     return () => observer.disconnect();
   }, [page]);
 
+  const handleSwitchRole = (role: DashboardRoleView) => {
+    if (role === "supplier") navigate("supplier-dashboard");
+    else if (role === "supervisor") navigate("supervisor-dashboard");
+    else navigate("dashboard");
+  };
+
   if (page === "auth") {
     return (
-      <>
+      <MaganiProvider>
         <AuthPage
           onBack={() => navigate("landing")}
           onLoginSuccess={handleLoginSuccess}
         />
         <MaganiModal modal={activeModal} onClose={() => setActiveModal(null)} />
-      </>
+      </MaganiProvider>
     );
   }
 
   if (page === "dashboard") {
     return (
-      <ClinicDashboard
-        session={session}
-        onBackHome={() => navigate("landing")}
-        onSignOut={handleSignOut}
-      />
+      <MaganiProvider>
+        <ClinicDashboard
+          session={session}
+          onBackHome={() => navigate("landing")}
+          onSignOut={handleSignOut}
+          onSwitchRole={handleSwitchRole}
+        />
+      </MaganiProvider>
     );
   }
 
   if (page === "supplier-dashboard") {
     return (
-      <SupplierDashboard
-        session={session}
-        onBackHome={() => navigate("landing")}
-        onSignOut={handleSignOut}
-      />
+      <MaganiProvider>
+        <SupplierDashboard
+          session={session}
+          onBackHome={() => navigate("landing")}
+          onSignOut={handleSignOut}
+          onSwitchRole={handleSwitchRole}
+        />
+      </MaganiProvider>
     );
   }
 
   if (page === "supervisor-dashboard") {
     return (
-      <SupervisorDashboard
-        session={session}
-        onBackHome={() => navigate("landing")}
-        onSignOut={handleSignOut}
-      />
+      <MaganiProvider>
+        <SupervisorDashboard
+          session={session}
+          onBackHome={() => navigate("landing")}
+          onSignOut={handleSignOut}
+          onSwitchRole={handleSwitchRole}
+        />
+      </MaganiProvider>
     );
   }
 

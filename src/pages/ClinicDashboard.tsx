@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import type { ActivityEvent, AlertItem, TransferInboxItem } from "../data/dashboardData";
+import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
+import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
 
@@ -20,36 +21,24 @@ interface SupplierCatalogOption {
   supplier_name: string;
 }
 
-interface ClinicStorageState {
-  alerts: (Omit<AlertItem, "status"> & { status: "critical" | "watch" | "healthy" })[];
-  transfers: TransferInboxItem[];
-  activities: ActivityEvent[];
-}
-
-function loadClinicState(orgId: string): ClinicStorageState {
-  try {
-    const raw = localStorage.getItem(`magani-clinic-${orgId}`);
-    if (raw) return JSON.parse(raw) as ClinicStorageState;
-  } catch {
-    // ignore storage errors
-  }
-  return { alerts: [], transfers: [], activities: [] };
-}
-
 interface ClinicDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
+  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
+  onSwitchRole,
 }) => {
-  const orgId = session?.orgId ?? "default";
+  const orgId = session?.orgId ?? "CLN-KE-73442";
   const facilityName = session?.organizationName ?? "My Facility";
   const jurisdiction = session?.jurisdiction ?? "";
+
+  const store = useMaganiStore();
 
   const [activeTab, setActiveTab] = useState<DashTab>("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
@@ -57,13 +46,56 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const [range, setRange] = useState<RangeKey>("This week");
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
-  const initial = useMemo(() => loadClinicState(orgId), [orgId]);
-  const [alerts, setAlerts] = useState<ClinicStorageState["alerts"]>(initial.alerts);
-  const [transfers, setTransfers] = useState<TransferInboxItem[]>(initial.transfers);
-  const [activities, setActivities] = useState<ActivityEvent[]>(initial.activities);
+  const alerts = useMemo(
+    () => store.commodities.filter((c) => c.facilityOrgCode === orgId),
+    [store.commodities, orgId]
+  );
 
-  const [selectedAlert, setSelectedAlert] = useState<ClinicStorageState["alerts"][number] | null>(null);
+  const transfers = useMemo(
+    () =>
+      store.transfers.filter(
+        (t) =>
+          !t.receivingClinicCode ||
+          t.receivingClinicCode === orgId ||
+          t.receivingClinic === facilityName
+      ),
+    [store.transfers, orgId, facilityName]
+  );
+
+  const clinicOrders = useMemo(
+    () => store.supplierOrders.filter((o) => o.facilityOrgCode === orgId),
+    [store.supplierOrders, orgId]
+  );
+
+  const clinicContracts = useMemo(
+    () => store.contracts.filter((c) => c.clinicOrgCode === orgId && c.status === "Active"),
+    [store.contracts, orgId]
+  );
+
+  const activities = useMemo(
+    () =>
+      store.activities
+        .filter((a) => a.role === "clinic" || a.role === "supervisor" || a.role === "supplier")
+        .slice(0, 6),
+    [store.activities]
+  );
+
+  const offlineQueuedCount = useMemo(
+    () =>
+      store.stockEvents.filter(
+        (e) => e.facilityOrgCode === orgId && e.offlineQueued && !e.synced
+      ).length,
+    [store.stockEvents, orgId]
+  );
+
+  const [selectedAlert, setSelectedAlert] = useState<(typeof alerts)[number] | null>(null);
   const [showAllAlerts, setShowAllAlerts] = useState(false);
+
+  // Contract signing modal
+  const [contractTarget, setContractTarget] = useState<SupplierDirectoryEntry | null>(null);
+  const [contractSigner, setContractSigner] = useState(
+    session?.organizationName ? `${session.organizationName} Officer` : ""
+  );
 
   // Log Weekly Count Modal
   const [showCountModal, setShowCountModal] = useState(false);
@@ -74,7 +106,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const [countCategory, setCountCategory] = useState<string>("Antimal.");
   const [countInput, setCountInput] = useState("");
   const [dailyBurnInput, setDailyBurnInput] = useState("5");
-  const [leadTimeInput, setLeadTimeInput] = useState("10");
+  const [leadTimeInput, setLeadTimeInput] = useState(String(store.supplierLeadTimeDays || 10));
   const [typoSuggestion, setTypoSuggestion] = useState<number | null>(null);
 
   // Request Medicine from Supplier Modal
@@ -85,16 +117,20 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const fetchSupplierCatalog = async () => {
     setCatalogLoading(true);
     try {
-      const res = await fetch("/api/catalog");
+      // Only fetch medicines from suppliers this clinic has an active signed contract with
+      const res = await fetch(`/api/catalog?clinicOrgCode=${encodeURIComponent(orgId)}`);
       if (res.ok) {
         const data = (await res.json()) as { ok?: boolean; items?: SupplierCatalogOption[] };
         if (data.ok && data.items) {
           setSupplierCatalog(data.items);
-          if (data.items.length > 0 && !selectedCatalogId) {
-            setSelectedCatalogId(String(data.items[0].id));
-            setCountDrug(data.items[0].name);
-            setCountCategory(data.items[0].category);
-            setReorderCatalogId(String(data.items[0].id));
+          if (data.items.length > 0) {
+            setSelectedCatalogId((prev) => prev || String(data.items![0].id));
+            setCountDrug((prev) => prev || data.items![0].name);
+            setCountCategory((prev) => prev || data.items![0].category);
+            setReorderCatalogId((prev) => prev || String(data.items![0].id));
+          } else {
+            setSelectedCatalogId("");
+            setReorderCatalogId("");
           }
         }
       }
@@ -106,19 +142,17 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   };
 
   useEffect(() => {
+    void store.refreshFromApi(orgId, undefined);
     void fetchSupplierCatalog();
-  }, []);
+  }, [orgId]);
+
+  useEffect(() => {
+    setLeadTimeInput(String(store.supplierLeadTimeDays));
+  }, [store.supplierLeadTimeDays]);
 
   // Surplus / Incoming Note Modal
   const [quickModal, setQuickModal] = useState<"incoming" | "surplus" | null>(null);
   const [quickNote, setQuickNote] = useState("");
-
-  useEffect(() => {
-    localStorage.setItem(
-      `magani-clinic-${orgId}`,
-      JSON.stringify({ alerts, transfers, activities })
-    );
-  }, [orgId, alerts, transfers, activities]);
 
   const filteredAlerts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -136,7 +170,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const criticalCount = alerts.filter((a) => a.status === "critical").length;
   const watchCount = alerts.filter((a) => a.status === "watch").length;
   const healthyCount = alerts.filter((a) => a.status === "healthy").length;
-  const pendingTransfersCount = transfers.filter((t) => t.status === "Pending").length;
+  const pendingTransfersCount = transfers.filter((t) => t.approvalStatus === "Pending").length;
   const avgDays =
     alerts.length > 0
       ? Math.round(alerts.reduce((acc, a) => acc + a.daysRemaining, 0) / alerts.length)
@@ -173,53 +207,44 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const watchArc = totalItems > 0 ? (watchCount / totalItems) * C : 0;
   const criticalArc = totalItems > 0 ? (criticalCount / totalItems) * C : 0;
 
-  const handleApproveTransfer = (id: string) => {
-    setTransfers((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, status: "Approved" } : t))
-    );
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        title: "Approved peer-transfer",
-        timeAgo: "Just now",
-        kind: "transfer",
-      },
-      ...prev.slice(0, 3),
-    ]);
+  const handleApproveTransfer = async (id: string) => {
+    await store.approvePeerTransfer(id);
   };
 
-  const handleRequestAlertTransfer = async (alert: ClinicStorageState["alerts"][number]) => {
+  const handleRequestAlertTransfer = async (alert: (typeof alerts)[number]) => {
     const matched = supplierCatalog.find(
       (c) => c.name.toLowerCase() === alert.drugName.toLowerCase()
     );
-    try {
-      await fetch("/api/reorders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          facilityOrgCode: orgId,
-          facilityName,
-          supplierOrgCode: matched?.supplier_org_code ?? "",
-          commodity: alert.drugName,
-          batchId: matched?.sku ?? "",
-          requestedUnits: Math.max(20, alert.dailyBurn * alert.leadTimeDays),
-          unitLabel: matched?.unit ?? "packs",
-          facilityDsr: alert.daysRemaining,
-          status: alert.status === "healthy" ? "watch" : alert.status,
-        }),
+    const reqUnits = Math.max(20, alert.dailyBurn * alert.leadTimeDays);
+    if (matched) {
+      await store.createSupplierReorder({
+        facilityOrgCode: orgId,
+        facilityName,
+        supplierOrgCode: matched.supplier_org_code,
+        supplierName: matched.supplier_name,
+        commodity: alert.drugName,
+        batchId: matched.sku,
+        requestedUnits: reqUnits,
+        depotAvailable: matched.depot_stock,
+        unitLabel: matched.unit,
+        facilityDsr: alert.daysRemaining,
+        status: alert.status === "healthy" ? "watch" : alert.status,
+        category: alert.category,
       });
-    } catch {
-      // ignore network error
     }
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        title: `Reorder requested (${alert.drugName.split(" ")[0]})`,
-        timeAgo: "Just now",
-        kind: "transfer",
-      },
-      ...prev.slice(0, 3),
-    ]);
+    await store.requestPeerTransfer({
+      cluster: session?.country === "nigeria" ? "Nigeria — Rural LGA Cluster" : "Kenya — Tana River Cluster",
+      receivingClinicCode: orgId,
+      receivingClinic: facilityName,
+      donorClinic: session?.roleConfig?.nearestHub || "Nearest Sub-County Hub",
+      commodity: alert.drugName,
+      packsCount: reqUnits,
+      dsrDays: alert.daysRemaining,
+      travelLabel: session?.roleConfig?.hubTravelMins
+        ? `${session.roleConfig.hubTravelMins} min from ${session.roleConfig.nearestHub || "Hub"}`
+        : "20 min transfer ready",
+      status: alert.status === "healthy" ? "watch" : alert.status,
+    });
     setSelectedAlert(null);
   };
 
@@ -231,38 +256,24 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     const existing = alerts.find(
       (a) => a.drugName.toLowerCase() === chosen.name.toLowerCase()
     );
-    try {
-      await fetch("/api/reorders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          facilityOrgCode: orgId,
-          facilityName,
-          supplierOrgCode: chosen.supplier_org_code,
-          commodity: chosen.name,
-          batchId: chosen.sku,
-          requestedUnits: qty,
-          unitLabel: chosen.unit,
-          facilityDsr: existing?.daysRemaining ?? 0,
-          status: existing?.status === "healthy" ? "watch" : existing?.status ?? "critical",
-        }),
-      });
-    } catch {
-      // ignore network error
-    }
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        title: `Requested ${qty} ${chosen.unit} ${chosen.name.split(" ")[0]}`,
-        timeAgo: "Just now",
-        kind: "transfer",
-      },
-      ...prev.slice(0, 3),
-    ]);
+    await store.createSupplierReorder({
+      facilityOrgCode: orgId,
+      facilityName,
+      supplierOrgCode: chosen.supplier_org_code,
+      supplierName: chosen.supplier_name,
+      commodity: chosen.name,
+      batchId: chosen.sku,
+      requestedUnits: qty,
+      depotAvailable: chosen.depot_stock,
+      unitLabel: chosen.unit,
+      facilityDsr: existing?.daysRemaining ?? 0,
+      status: existing?.status === "healthy" ? "watch" : existing?.status ?? "critical",
+      category: chosen.category,
+    });
     setShowReorderModal(false);
   };
 
-  const handleCountSubmit = (e: React.FormEvent, overrideValue?: number) => {
+  const handleCountSubmit = async (e: React.FormEvent, overrideValue?: number) => {
     e.preventDefault();
     const drugName = countDrug.trim();
     const numeric = overrideValue ?? Number(countInput);
@@ -273,13 +284,13 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     const existing = alerts.find(
       (a) => a.drugName.toLowerCase() === drugName.toLowerCase()
     );
-    if (
-      existing &&
-      overrideValue === undefined &&
-      existing.currentPacks > 0 &&
-      ((numeric > 0 && numeric <= existing.currentPacks / 8) ||
-        numeric >= existing.currentPacks * 5)
-    ) {
+    const isTypoTriggered =
+      Boolean(existing) &&
+      existing!.currentPacks > 0 &&
+      ((numeric > 0 && numeric <= existing!.currentPacks / 8) ||
+        numeric >= existing!.currentPacks * 5);
+
+    if (existing && overrideValue === undefined && isTypoTriggered) {
       const suggested =
         numeric <= existing.currentPacks / 8
           ? numeric * 10
@@ -288,65 +299,56 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       return;
     }
 
-    const daysRemaining = Math.max(0, Math.round(numeric / burn));
-    const status: "critical" | "watch" | "healthy" =
-      daysRemaining < lead || daysRemaining < 7
-        ? "critical"
-        : daysRemaining <= 14
-          ? "watch"
-          : "healthy";
+    const chosenCatalog = supplierCatalog.find((c) => String(c.id) === selectedCatalogId);
 
-    const nowTime = new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    const newItem: ClinicStorageState["alerts"][number] = {
-      id: existing?.id ?? `al-${Date.now()}`,
-      time: nowTime,
+    await store.logClinicStockCount({
+      facilityOrgCode: orgId,
+      facilityName,
       drugName,
-      quantityLabel: `Quantity: ${numeric} packs`,
-      currentPacks: numeric,
+      category: countCategory,
+      packs: numeric,
       dailyBurn: burn,
-      daysRemaining,
       leadTimeDays: lead,
-      status,
-      reason:
-        status === "critical"
-          ? `${daysRemaining} days of stock remaining is below the ${lead}-day resupply lead time.`
-          : status === "watch"
-            ? `${daysRemaining} days remaining is approaching the 14-day early-warning threshold.`
-            : `${daysRemaining} days of stock remaining is above the 14-day threshold.`,
       peerMatch: session?.roleConfig?.nearestHub
         ? `${session.roleConfig.nearestHub} (${session.roleConfig.hubTravelMins ?? 20} min)`
         : "No peer hub linked",
-      category: countCategory,
-    };
+      offlineQueued: isOffline,
+      typoFlagged: overrideValue !== undefined || isTypoTriggered,
+      typoDetail:
+        overrideValue !== undefined || isTypoTriggered
+          ? `Logged ${numeric} packs of ${drugName} (previous baseline ${existing?.currentPacks ?? 0} packs).`
+          : undefined,
+      supplierOrgCode: chosenCatalog?.supplier_org_code,
+    });
 
-    setAlerts((prev) =>
-      existing
-        ? prev.map((a) => (a.id === existing.id ? newItem : a))
-        : [newItem, ...prev]
-    );
-    setActivities((prev) => [
-      {
-        id: `act-${Date.now()}`,
-        title:
-          overrideValue !== undefined
-            ? `10x Typo verified (${drugName.split(" ")[0]})`
-            : `Count logged (${drugName.split(" ")[0]})`,
-        timeAgo: "Just now",
-        kind: overrideValue !== undefined ? "typo" : "count",
-      },
-      ...prev.slice(0, 3),
-    ]);
     setTypoSuggestion(null);
     setCountDrug("");
     setCountInput("");
     setShowCountModal(false);
   };
 
-  const configuredHub = session?.roleConfig?.nearestHub;
+  const handleToggleOffline = async () => {
+    const nextOffline = !isOffline;
+    setIsOffline(nextOffline);
+    if (!nextOffline) {
+      await store.syncOfflineQueue(orgId);
+      await store.refreshFromApi(orgId, undefined);
+    }
+  };
+
+  const handleSignContract = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!contractTarget) return;
+    await store.signSupplierContract({
+      clinicOrgCode: orgId,
+      clinicName: facilityName,
+      supplierOrgCode: contractTarget.org_code,
+      supplierName: contractTarget.name,
+      signedBy: contractSigner.trim() || facilityName,
+    });
+    setContractTarget(null);
+    await fetchSupplierCatalog();
+  };
 
   return (
     <div className="dash-shell">
@@ -451,6 +453,9 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
+        {onSwitchRole && (
+          <RoleSwitcherBar currentRole="clinic" onSwitchRole={onSwitchRole} />
+        )}
         {/* 2. GREETING & STATUS HEADER */}
         <section className="dash-greeting-row">
           <div>
@@ -466,7 +471,9 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           <button
             type="button"
             className={`dash-offline-btn ${isOffline ? "" : "is-synced"}`}
-            onClick={() => setIsOffline((v) => !v)}
+            onClick={() => {
+              void handleToggleOffline();
+            }}
             aria-pressed={isOffline}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -479,7 +486,13 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                 <path d="M3 8.5l3.2 3.2L13 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               )}
             </svg>
-            <span>{isOffline ? "Offline Mode (0 queued)" : "Synced"}</span>
+            <span>
+              {isOffline
+                ? `Offline Mode (${offlineQueuedCount} queued)`
+                : offlineQueuedCount > 0
+                  ? `Sync (${offlineQueuedCount} pending)`
+                  : "Synced"}
+            </span>
           </button>
         </section>
 
@@ -647,7 +660,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                         </span>
                         <span className="dash-alert-info">
                           <span className="dash-alert-name">{alert.drugName}</span>
-                          <span className="dash-alert-qty">{alert.quantityLabel}</span>
+                          <span className="dash-alert-qty">Quantity: {alert.currentPacks} packs</span>
                         </span>
                         <span className="dash-alert-status-col">
                           <span className={`dash-status-pill ${alert.status}`}>
@@ -933,91 +946,221 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         )}
 
         {activeTab === "transfers" && (
-          <section className="dash-table-card">
-            <div className="dash-panel-head">
-              <h2 className="dash-panel-title">Peer-Clinic Transfer &amp; Supplier Reorders</h2>
-              <button
-                type="button"
-                className="btn-dark-pill"
-                onClick={() => {
-                  void fetchSupplierCatalog();
-                  setShowReorderModal(true);
-                }}
-              >
-                + Request Medicine
-              </button>
-            </div>
-            {transfers.length === 0 ? (
-              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
-                No peer-clinic transfer requests in your inbox.
-              </p>
-            ) : (
-              <table className="dash-table">
-                <thead>
-                  <tr>
-                    <th>Medicine</th>
-                    <th>Source Facility</th>
-                    <th>Distance</th>
-                    <th>Quantity</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transfers.map((tr) => (
-                    <tr key={tr.id}>
-                      <td><strong>{tr.drugName}</strong></td>
-                      <td>{tr.fromClinic}</td>
-                      <td>{tr.distanceKm} km</td>
-                      <td>{tr.packs} packs</td>
-                      <td>
-                        {tr.status === "Pending" ? (
-                          <button
-                            type="button"
-                            className="dash-pill-btn"
-                            onClick={() => handleApproveTransfer(tr.id)}
-                          >
-                            Approve Transfer
-                          </button>
-                        ) : (
-                          <span className="dash-status-pill healthy">Approved</span>
-                        )}
-                      </td>
+          <>
+            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Peer-Clinic Transfers</h2>
+                <button
+                  type="button"
+                  className="btn-dark-pill"
+                  onClick={() => {
+                    void fetchSupplierCatalog();
+                    setShowReorderModal(true);
+                  }}
+                >
+                  + Request Medicine
+                </button>
+              </div>
+              {transfers.length === 0 ? (
+                <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No peer-clinic transfer requests in your inbox.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Medicine</th>
+                      <th>Donor Facility</th>
+                      <th>Route / ETA</th>
+                      <th>Quantity</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
+                  </thead>
+                  <tbody>
+                    {transfers.map((tr) => (
+                      <tr key={tr.id}>
+                        <td><strong>{tr.commodity}</strong></td>
+                        <td>{tr.donorClinic}</td>
+                        <td>{tr.travelLabel}</td>
+                        <td>{tr.transferUnits}</td>
+                        <td>
+                          {tr.approvalStatus === "Pending" ? (
+                            <button
+                              type="button"
+                              className="dash-pill-btn"
+                              onClick={() => {
+                                void handleApproveTransfer(tr.id);
+                              }}
+                            >
+                              Approve Transfer
+                            </button>
+                          ) : (
+                            <span className="dash-status-pill healthy">✓ Approved</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section className="dash-table-card">
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Supplier Reorder Status</h2>
+              </div>
+              {clinicOrders.length === 0 ? (
+                <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No supplier reorders submitted yet. Sign a contract under Suppliers, then click + Request Medicine.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Medicine</th>
+                      <th>Supplier</th>
+                      <th>Requested</th>
+                      <th>Dispatch Window</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clinicOrders.map((ord) => (
+                      <tr key={ord.id}>
+                        <td><strong>{ord.commodity}</strong></td>
+                        <td>{ord.supplierName || ord.supplierOrgCode}</td>
+                        <td>{ord.requestedUnits} {ord.unitLabel}</td>
+                        <td>{ord.dispatchWindow}</td>
+                        <td>
+                          <span className={`dash-status-pill ${ord.dispatched ? "healthy" : ord.status}`}>
+                            {ord.dispatched ? "✓ Dispatched" : ord.status === "critical" ? "! Critical" : "• Queued"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          </>
         )}
 
         {activeTab === "suppliers" && (
-          <section className="dash-table-card">
-            <div className="dash-panel-head">
-              <h2 className="dash-panel-title">Linked Supply Hubs &amp; Depots</h2>
-            </div>
-            {configuredHub ? (
-              <table className="dash-table">
-                <thead>
-                  <tr>
-                    <th>Supply Hub</th>
-                    <th>Jurisdiction</th>
-                    <th>Road Travel Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><strong>{configuredHub}</strong></td>
-                    <td>{jurisdiction || "Registered hub"}</td>
-                    <td>{session?.roleConfig?.hubTravelMins ? `${session.roleConfig.hubTravelMins} mins` : "—"}</td>
-                  </tr>
-                </tbody>
-              </table>
-            ) : (
-              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
-                No supply hub linked yet.
-              </p>
-            )}
-          </section>
+          <>
+            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Contracted Suppliers ({clinicContracts.length})</h2>
+              </div>
+              {clinicContracts.length === 0 ? (
+                <p style={{ padding: "14px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No supplier contracts signed yet. Until you add &amp; sign a contract with a supplier below, their medicines will not appear in your clinic catalog or reorder list.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Supplier Name</th>
+                      <th>Org Code</th>
+                      <th>Signed By</th>
+                      <th>Lead Time</th>
+                      <th>Contract Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clinicContracts.map((ctr) => (
+                      <tr key={ctr.id}>
+                        <td><strong>{ctr.supplierName}</strong></td>
+                        <td>{ctr.supplierOrgCode}</td>
+                        <td>{ctr.signedBy || facilityName}</td>
+                        <td>{store.supplierLeadTimeDays} days</td>
+                        <td>
+                          <span className="dash-status-pill healthy">✓ Active Contract</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section className="dash-table-card">
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Browse Verified Suppliers (Trust &amp; Proximity)</h2>
+                <button
+                  type="button"
+                  className="dash-pill-btn"
+                  onClick={() => {
+                    void store.refreshFromApi(orgId, undefined);
+                  }}
+                >
+                  Refresh Directory
+                </button>
+              </div>
+              {store.suppliersDirectory.length === 0 ? (
+                <p style={{ padding: "14px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No registered Medical Suppliers found on the network yet.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Supplier</th>
+                      <th>Location &amp; Closeness</th>
+                      <th>License / Registry</th>
+                      <th>Catalog</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {store.suppliersDirectory.map((sup) => {
+                      const isContracted = clinicContracts.some(
+                        (c) => c.supplierOrgCode === sup.org_code
+                      );
+                      const sameCounty =
+                        jurisdiction &&
+                        sup.county_state &&
+                        jurisdiction.toLowerCase().includes(sup.county_state.toLowerCase());
+                      const sameCountry = session?.country === sup.country;
+                      const proximityLabel = sameCounty
+                        ? "Closest · Same County/LGA"
+                        : sameCountry
+                          ? "Regional · Same Country"
+                          : "Cross-Border";
+                      return (
+                        <tr key={sup.org_code}>
+                          <td>
+                            <strong>{sup.name}</strong>
+                            <div style={{ fontSize: "0.72rem", color: "#6b7268" }}>{sup.org_code}</div>
+                          </td>
+                          <td>
+                            {[sup.county_state, sup.sub_county_lga].filter(Boolean).join(" — ") || sup.country}
+                            <div style={{ fontSize: "0.72rem", color: sameCounty ? "#16A34A" : "#6b7268", fontWeight: 600 }}>
+                              {proximityLabel}
+                            </div>
+                          </td>
+                          <td>{sup.registry_code || "Verified"}</td>
+                          <td>{sup.catalog_count} medicines</td>
+                          <td>
+                            {isContracted ? (
+                              <span className="dash-status-pill healthy">✓ Contract Signed</span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn-dark-pill"
+                                onClick={() => setContractTarget(sup)}
+                              >
+                                Add &amp; Sign Contract
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          </>
         )}
       </main>
 
@@ -1050,7 +1193,11 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
             </div>
             <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{selectedAlert.drugName}</h2>
             <p style={{ margin: 0, fontSize: "0.84rem", color: "#5a6156", lineHeight: 1.5 }}>
-              {selectedAlert.reason}
+              {selectedAlert.status === "critical"
+                ? `${selectedAlert.daysRemaining} days of stock remaining is below the ${selectedAlert.leadTimeDays}-day resupply lead time.`
+                : selectedAlert.status === "watch"
+                  ? `${selectedAlert.daysRemaining} days remaining is approaching the 14-day early-warning threshold.`
+                  : `${selectedAlert.daysRemaining} days of stock remaining is above the 14-day threshold.`}
             </p>
             <div className="dash-table-card" style={{ padding: "14px 16px" }}>
               <div className="dash-legend-row">
@@ -1138,7 +1285,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                     color: "#5a6156",
                   }}
                 >
-                  No medicines have been keyed in by a Medical Supplier yet. Ask your supplier to add commodities in their Depot Catalog, then click <strong>Refresh List</strong>.
+                  No contracted supplier medicines available yet. Go to the <strong>Suppliers</strong> tab to sign a contract with a verified supplier, then click <strong>Refresh List</strong>.
                 </div>
               ) : (
                 <select
@@ -1266,7 +1413,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
             </div>
             {supplierCatalog.length === 0 ? (
               <p style={{ margin: 0, fontSize: "0.82rem", color: "#5a6156" }}>
-                No commodities available in supplier catalogs yet.
+                No contracted supplier medicines available yet. Go to the <strong>Suppliers</strong> tab to add and sign a contract with a supplier first.
               </p>
             ) : (
               <form
@@ -1339,18 +1486,13 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!quickNote.trim()) return;
-                setActivities((prev) => [
-                  {
-                    id: `act-${Date.now()}`,
-                    title:
-                      quickModal === "incoming"
-                        ? "Incoming transfer logged"
-                        : "Surplus shared with peer",
-                    timeAgo: "Just now",
-                    kind: "transfer",
-                  },
-                  ...prev.slice(0, 3),
-                ]);
+                store.pushSharedActivity(
+                  "clinic",
+                  quickModal === "incoming"
+                    ? `Incoming transfer logged (${quickNote.trim().slice(0, 24)})`
+                    : `Surplus shared (${quickNote.trim().slice(0, 24)})`,
+                  "transfer"
+                );
                 setQuickNote("");
                 setQuickModal(null);
               }}
@@ -1370,6 +1512,67 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
               />
               <button type="submit" className="btn-dark-pill">
                 Confirm &amp; Log
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SIGN SUPPLIER CONTRACT MODAL */}
+      {contractTarget && (
+        <div
+          className="dash-modal-center"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setContractTarget(null);
+          }}
+        >
+          <div className="dash-modal-card" role="dialog" aria-modal="true" aria-label="Sign Supplier Contract">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Sign Supply Contract</h2>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => setContractTarget(null)}
+              >
+                Close
+              </button>
+            </div>
+            <p style={{ margin: "0 0 12px", fontSize: "0.82rem", color: "#5a6156", lineHeight: 1.5 }}>
+              Signing an active supply agreement with <strong>{contractTarget.name}</strong> ({contractTarget.org_code}) unlocks their {contractTarget.catalog_count} catalog medicines for your facility&apos;s stock logs and reorder requests.
+            </p>
+            <div className="dash-table-card" style={{ padding: "12px 14px", marginBottom: "12px" }}>
+              <div className="dash-legend-row">
+                <span>Registry / License</span>
+                <strong className="dash-legend-count">{contractTarget.registry_code || "Verified"}</strong>
+              </div>
+              <div className="dash-legend-row">
+                <span>Location</span>
+                <strong className="dash-legend-count">
+                  {[contractTarget.county_state, contractTarget.sub_county_lga].filter(Boolean).join(" — ") || contractTarget.country}
+                </strong>
+              </div>
+            </div>
+            <form
+              onSubmit={(e) => {
+                void handleSignContract(e);
+              }}
+              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+            >
+              <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                Authorized Facility Signatory
+                <input
+                  type="text"
+                  required
+                  className="auth-input"
+                  style={{ marginTop: "6px" }}
+                  placeholder="e.g. Nurse Mary O. (In-Charge)"
+                  value={contractSigner}
+                  onChange={(e) => setContractSigner(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="btn-dark-pill">
+                Sign &amp; Activate Contract
               </button>
             </form>
           </div>

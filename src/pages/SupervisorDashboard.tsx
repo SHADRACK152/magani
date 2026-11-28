@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
+import { useMaganiStore } from "../data/sharedStore";
 import type {
-  AnomalyItem,
   ClusterScope,
-  OversightActivity,
   OversightQueueItem,
 } from "../data/supervisorData";
 import type { MaganiSession } from "../data/sessionStore";
@@ -11,26 +11,11 @@ import "./ClinicDashboard.css";
 type SupervisorTab = "dashboard" | "transfers" | "quality" | "scorecard";
 type TrendRange = "This quarter" | "Phase 1 (Baseline)" | "Phase 2 (Redistribution)";
 
-interface SupervisorStorageState {
-  queue: OversightQueueItem[];
-  anomalies: AnomalyItem[];
-  activities: OversightActivity[];
-}
-
-function loadSupervisorState(orgId: string): SupervisorStorageState {
-  try {
-    const raw = localStorage.getItem(`magani-supervisor-${orgId}`);
-    if (raw) return JSON.parse(raw) as SupervisorStorageState;
-  } catch {
-    // ignore storage errors
-  }
-  return { queue: [], anomalies: [], activities: [] };
-}
-
 interface SupervisorDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
+  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 const STATUS_PRIORITY: Record<OversightQueueItem["status"], number> = {
@@ -44,8 +29,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
+  onSwitchRole,
 }) => {
-  const orgId = session?.orgId ?? "default";
   const supervisorName = session?.organizationName ?? "Sub-County & LGA Supervisor";
   const jurisdiction = session?.jurisdiction ?? "";
   const defaultScope: ClusterScope =
@@ -53,7 +38,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
       ? "Nigeria — Rural LGA Cluster"
       : "Kenya — Tana River Cluster";
 
-  const initial = useMemo(() => loadSupervisorState(orgId), [orgId]);
+  const store = useMaganiStore();
+
+  useEffect(() => {
+    void store.refreshFromApi();
+  }, []);
 
   const [activeTab, setActiveTab] = useState<SupervisorTab>("dashboard");
   const [scope, setScope] = useState<ClusterScope>(defaultScope);
@@ -61,24 +50,68 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [trendRange, setTrendRange] = useState<TrendRange>("This quarter");
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
-  const [queue, setQueue] = useState<OversightQueueItem[]>(initial.queue);
-  const [anomalies, setAnomalies] = useState<AnomalyItem[]>(initial.anomalies);
-  const [activities, setActivities] = useState<OversightActivity[]>(initial.activities);
+  // Build live oversight queue from shared transfers + clinic low-stock alerts
+  const queue: (OversightQueueItem & { sourceKind: "transfer" | "commodity"; clinicCode?: string })[] = useMemo(() => {
+    const fromTransfers = store.transfers.map((t) => ({
+      id: t.id,
+      sourceKind: "transfer" as const,
+      cluster: t.cluster,
+      facility: t.receivingClinic,
+      clinicCode: t.receivingClinicCode,
+      commodity: t.commodity,
+      dsrLabel: `${t.dsrDays}d DSR`,
+      travelLabel: t.travelLabel,
+      status: t.status,
+      donorClinic: t.donorClinic,
+      donorPostTransferBuffer: t.donorPostTransferBuffer,
+      expiryCheck: t.expiryCheck,
+      transferUnits: t.transferUnits,
+    }));
 
-  const [selectedItem, setSelectedItem] = useState<OversightQueueItem | null>(null);
+    const fromCommodities = store.commodities
+      .filter((c) => {
+        // Avoid duplicating if already represented in transfers
+        return !store.transfers.some(
+          (t) =>
+            t.receivingClinicCode === c.facilityOrgCode &&
+            t.commodity.toLowerCase() === c.drugName.toLowerCase()
+        );
+      })
+      .map((c) => ({
+        id: c.id,
+        sourceKind: "commodity" as const,
+        cluster: defaultScope,
+        facility: c.facilityName,
+        clinicCode: c.facilityOrgCode,
+        commodity: c.drugName,
+        dsrLabel: `${c.daysRemaining}d DSR`,
+        travelLabel: c.peerMatch || "Transfer ready",
+        status: c.status,
+        donorClinic: c.peerMatch.split("(")[0].trim() || "Nearest Hub",
+        donorPostTransferBuffer: "22 days remaining after transfer",
+        expiryCheck: "Verified",
+        transferUnits: `${Math.max(20, c.dailyBurn * c.leadTimeDays)} packs`,
+      }));
+
+    return [...fromTransfers, ...fromCommodities];
+  }, [store.transfers, store.commodities, defaultScope]);
+
+  const anomalies = store.anomalies;
+  const activities = useMemo(
+    () =>
+      store.activities
+        .filter((a) => a.role === "supervisor" || a.role === "clinic" || a.role === "supplier")
+        .slice(0, 6),
+    [store.activities]
+  );
+
+  const [selectedItem, setSelectedItem] = useState<(typeof queue)[number] | null>(null);
   const [showAllQueue, setShowAllQueue] = useState(false);
 
   // Quick action modals
   const [showAnomaliesModal, setShowAnomaliesModal] = useState(false);
   const [showDigestModal, setShowDigestModal] = useState(false);
   const [digestSent, setDigestSent] = useState(false);
-
-  useEffect(() => {
-    localStorage.setItem(
-      `magani-supervisor-${orgId}`,
-      JSON.stringify({ queue, anomalies, activities })
-    );
-  }, [orgId, queue, anomalies, activities]);
 
   const sortedQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -125,38 +158,34 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const unknownArc = totalReporting > 0 ? (unknownCount / totalReporting) * C : 0;
 
   const pushActivity = (title: string) => {
-    setActivities((prev) => [
-      { id: `oa-${Date.now()}`, title, timeAgo: "Just now" },
-      ...prev.slice(0, 3),
-    ]);
+    store.pushSharedActivity("supervisor", title, "transfer");
   };
 
-  const handleApproveTransfer = (item: OversightQueueItem) => {
-    setQueue((prev) =>
-      prev.map((q) =>
-        q.id === item.id
-          ? {
-              ...q,
-              status: "healthy",
-              travelLabel: "Approved · Dispatching",
-            }
-          : q
-      )
-    );
-    pushActivity(`Transfer approved (${item.facility.split(" ")[0]})`);
+  const handleApproveTransfer = async (item: (typeof queue)[number]) => {
+    if (item.sourceKind === "transfer") {
+      await store.approvePeerTransfer(item.id);
+    } else {
+      const packsCount = parseInt(item.transferUnits, 10) || 40;
+      await store.requestPeerTransfer({
+        cluster: item.cluster,
+        receivingClinicCode: item.clinicCode ?? "",
+        receivingClinic: item.facility,
+        donorClinic: item.donorClinic,
+        commodity: item.commodity,
+        packsCount,
+        dsrDays: parseInt(item.dsrLabel, 10) || 5,
+        travelLabel: "Approved · Dispatching",
+        status: item.status === "watch" ? "watch" : "critical",
+      });
+    }
     setSelectedItem(null);
   };
 
-  const handleAnomalyAction = (
+  const handleAnomalyAction = async (
     id: string,
     nextStatus: "Confirmed" | "Dismissed"
   ) => {
-    setAnomalies((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a))
-    );
-    pushActivity(
-      nextStatus === "Confirmed" ? "Anomaly confirmed" : "Anomaly dismissed"
-    );
+    await store.resolveAnomaly(id, nextStatus);
   };
 
   return (
@@ -260,6 +289,9 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
+        {onSwitchRole && (
+          <RoleSwitcherBar currentRole="supervisor" onSwitchRole={onSwitchRole} />
+        )}
         {/* 2. GREETING & SCOPE HEADER */}
         <section className="dash-greeting-row">
           <div>

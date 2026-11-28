@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { RoleSwitcherBar, type DashboardRoleView } from "../components/RoleSwitcherBar";
+import { useMaganiStore } from "../data/sharedStore";
 import type {
   CatalogItem,
   DispatchRecord,
   ReorderQueueItem,
-  SupplierActivity,
 } from "../data/supplierData";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -14,14 +15,11 @@ type RangeKey = "This week" | "Last 30 days" | "This quarter";
 const CATEGORIES = ["Antimal.", "Antibio.", "Maternal", "IV Fluids", "Supplies", "Diabetes"] as const;
 
 interface SupplierStorageState {
-  queue: ReorderQueueItem[];
   dispatches: DispatchRecord[];
   catalog: CatalogItem[];
-  activities: SupplierActivity[];
-  avgLeadDays: number;
 }
 
-function loadSupplierState(orgId: string, defaultLeadDays: number): SupplierStorageState {
+function loadSupplierState(orgId: string): SupplierStorageState {
   try {
     const raw = localStorage.getItem(`magani-supplier-${orgId}`);
     if (raw) return JSON.parse(raw) as SupplierStorageState;
@@ -29,11 +27,8 @@ function loadSupplierState(orgId: string, defaultLeadDays: number): SupplierStor
     // ignore storage errors
   }
   return {
-    queue: [],
     dispatches: [],
     catalog: [],
-    activities: [],
-    avgLeadDays: defaultLeadDays,
   };
 }
 
@@ -41,19 +36,21 @@ interface SupplierDashboardProps {
   session: MaganiSession | null;
   onBackHome: () => void;
   onSignOut: () => void;
+  onSwitchRole?: (role: DashboardRoleView) => void;
 }
 
 export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   session,
   onBackHome,
   onSignOut,
+  onSwitchRole,
 }) => {
-  const orgId = session?.orgId ?? "default";
+  const orgId = session?.orgId ?? "SUP-KE-81847";
   const supplierName = session?.organizationName ?? "Medical Supplier";
   const jurisdiction = session?.jurisdiction ?? "";
-  const defaultLeadDays = session?.roleConfig?.leadTimeDays ?? 14;
 
-  const initial = useMemo(() => loadSupplierState(orgId, defaultLeadDays), [orgId, defaultLeadDays]);
+  const store = useMaganiStore();
+  const initial = useMemo(() => loadSupplierState(orgId), [orgId]);
 
   const [activeTab, setActiveTab] = useState<SupplierTab>("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
@@ -61,11 +58,38 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [range, setRange] = useState<RangeKey>("This week");
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
-  const [queue, setQueue] = useState<ReorderQueueItem[]>(initial.queue);
   const [dispatches, setDispatches] = useState<DispatchRecord[]>(initial.dispatches);
   const [catalog, setCatalog] = useState<CatalogItem[]>(initial.catalog);
-  const [activities, setActivities] = useState<SupplierActivity[]>(initial.activities);
-  const [avgLeadDays, setAvgLeadDays] = useState<number>(initial.avgLeadDays);
+
+  const queue: ReorderQueueItem[] = useMemo(
+    () =>
+      store.supplierOrders
+        .filter((o) => !o.supplierOrgCode || o.supplierOrgCode === orgId)
+        .map((o) => ({
+          id: o.id,
+          time: o.time,
+          facility: o.facility,
+          commodity: o.commodity,
+          requestedUnits: o.requestedUnits,
+          depotAvailable: o.depotAvailable,
+          unitLabel: o.unitLabel,
+          facilityDsr: o.facilityDsr,
+          dispatchWindow: o.dispatchWindow,
+          batchId: o.batchId,
+          status: o.status,
+          category: o.category,
+        })),
+    [store.supplierOrders, orgId]
+  );
+
+  const avgLeadDays = store.supplierLeadTimeDays;
+  const activities = useMemo(
+    () =>
+      store.activities
+        .filter((a) => a.role === "supplier" || a.role === "clinic" || a.role === "supervisor")
+        .slice(0, 6),
+    [store.activities]
+  );
 
   const [selectedOrder, setSelectedOrder] = useState<ReorderQueueItem | null>(null);
   const [showAllQueue, setShowAllQueue] = useState(false);
@@ -74,7 +98,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [showDispatchModal, setShowDispatchModal] = useState(false);
   const [dispatchOrderId, setDispatchOrderId] = useState("");
   const [showLeadModal, setShowLeadModal] = useState(false);
-  const [leadInput, setLeadInput] = useState(String(initial.avgLeadDays));
+  const [leadInput, setLeadInput] = useState(String(avgLeadDays));
   const [showExpiryModal, setShowExpiryModal] = useState(false);
   const [expirySku, setExpirySku] = useState("");
 
@@ -90,20 +114,22 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   useEffect(() => {
     localStorage.setItem(
       `magani-supplier-${orgId}`,
-      JSON.stringify({ queue, dispatches, catalog, activities, avgLeadDays })
+      JSON.stringify({ dispatches, catalog })
     );
-  }, [orgId, queue, dispatches, catalog, activities, avgLeadDays]);
+  }, [orgId, dispatches, catalog]);
+
+  useEffect(() => {
+    setLeadInput(String(avgLeadDays));
+  }, [avgLeadDays]);
 
   useEffect(() => {
     let active = true;
     const syncFromApi = async () => {
+      await store.refreshFromApi(undefined, orgId);
       try {
-        const [catRes, reqRes] = await Promise.all([
-          fetch(`/api/catalog?supplierOrgCode=${encodeURIComponent(orgId)}`),
-          fetch(`/api/reorders?supplierOrgCode=${encodeURIComponent(orgId)}`),
-        ]);
+        const catRes = await fetch(`/api/catalog?supplierOrgCode=${encodeURIComponent(orgId)}`);
         if (catRes.ok) {
-          const catData = await catRes.json() as {
+          const catData = (await catRes.json()) as {
             ok?: boolean;
             items?: {
               id: number;
@@ -131,40 +157,6 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
             );
           }
         }
-        if (reqRes.ok) {
-          const reqData = await reqRes.json() as {
-            ok?: boolean;
-            items?: {
-              id: number;
-              facility_name: string;
-              commodity: string;
-              batch_id: string;
-              requested_units: number;
-              unit_label: string;
-              facility_dsr: number;
-              status: "critical" | "watch" | "healthy";
-              created_at: string;
-            }[];
-          };
-          if (active && reqData.ok && reqData.items) {
-            setQueue(
-              reqData.items.map((r) => ({
-                id: String(r.id),
-                time: new Date(r.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                facility: r.facility_name,
-                commodity: r.commodity,
-                requestedUnits: r.requested_units,
-                depotAvailable: 0,
-                unitLabel: r.unit_label,
-                facilityDsr: r.facility_dsr,
-                dispatchWindow: `${avgLeadDays}d standard`,
-                batchId: r.batch_id || "PENDING",
-                status: r.status,
-                category: "General",
-              }))
-            );
-          }
-        }
       } catch {
         // Keep local state if API unreachable
       }
@@ -173,7 +165,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
     return () => {
       active = false;
     };
-  }, [orgId, avgLeadDays]);
+  }, [orgId]);
 
   const filteredQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -222,31 +214,11 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const criticalArc = totalOrders > 0 ? (criticalCount / totalOrders) * C : 0;
 
   const pushActivity = (title: string) => {
-    setActivities((prev) => [
-      { id: `sa-${Date.now()}`, title, timeAgo: "Just now" },
-      ...prev.slice(0, 3),
-    ]);
+    store.pushSharedActivity("supplier", title, "dispatch");
   };
 
   const handleScheduleDispatch = async (order: ReorderQueueItem) => {
-    try {
-      await fetch(`/api/reorders/${encodeURIComponent(order.id)}/dispatch`, {
-        method: "PATCH",
-      });
-    } catch {
-      // ignore network error
-    }
-    setQueue((prev) =>
-      prev.map((q) =>
-        q.id === order.id
-          ? {
-              ...q,
-              status: "healthy",
-              depotAvailable: Math.max(0, q.depotAvailable - q.requestedUnits),
-            }
-          : q
-      )
-    );
+    await store.dispatchSupplierOrder(order.id);
     setDispatches((prev) => [
       {
         id: `dp-${Date.now()}`,
@@ -254,12 +226,11 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         destination: order.facility,
         commodity: order.commodity,
         units: order.requestedUnits,
-        eta: order.dispatchWindow,
-        status: "Scheduled",
+        eta: "Dispatched · In Transit",
+        status: "In Transit",
       },
       ...prev,
     ]);
-    pushActivity(`Batch dispatched (${order.facility.split(" ")[0]})`);
     setSelectedOrder(null);
     setShowDispatchModal(false);
   };
@@ -432,6 +403,9 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
 
       {/* MAIN CONTENT */}
       <main className="dash-container dash-main">
+        {onSwitchRole && (
+          <RoleSwitcherBar currentRole="supplier" onSwitchRole={onSwitchRole} />
+        )}
         {/* 2. GREETING & STATUS HEADER */}
         <section className="dash-greeting-row">
           <div>
@@ -1236,8 +1210,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 e.preventDefault();
                 const val = Number(leadInput);
                 if (!Number.isFinite(val) || val < 1) return;
-                setAvgLeadDays(val);
-                pushActivity(`Lead time updated (${val}d)`);
+                store.updateSupplierLeadTime(val);
                 setShowLeadModal(false);
               }}
               style={{ display: "flex", flexDirection: "column", gap: "12px" }}
