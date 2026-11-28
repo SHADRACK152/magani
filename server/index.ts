@@ -23,7 +23,8 @@ const app = express();
 
 
 
-const PORT = Number(process.env.API_PORT || 3001);
+// No longer need PORT in serverless environment
+
 
 app.use(express.json());
 
