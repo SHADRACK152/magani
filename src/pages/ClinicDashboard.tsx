@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -108,6 +109,69 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     session?.roleConfig?.offlinePref === "sms" ? "sms" : "pwa"
   );
   const [typoSuggestion, setTypoSuggestion] = useState<number | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+
+  // Free-text SMS / Field Note staged draft parser (Groq + deterministic fallback)
+  const [smsNote, setSmsNote] = useState("");
+  const [smsParsing, setSmsParsing] = useState(false);
+  const [smsSource, setSmsSource] = useState<string>("");
+  const [smsDrafts, setSmsDrafts] = useState<
+    { commodityName: string; suggestedQty: number; confidence: string; notes: string }[]
+  >([]);
+
+  const handleParseSmsNote = async () => {
+    const clean = smsNote.trim();
+    if (!clean) return;
+    setSmsParsing(true);
+    setSmsDrafts([]);
+    setSmsSource("");
+
+    // Deterministic offline / structured check first
+    if (/^STK\b/i.test(clean) || isOffline) {
+      const nums = [...clean.matchAll(/\b(\d+)\b/g)].map((m) => Number(m[1]));
+      const fallbackQty = nums[0] ?? 0;
+      setSmsDrafts([
+        {
+          commodityName: countDrug || supplierCatalog[0]?.name || "Artemether-Lumefantrine 20/120mg",
+          suggestedQty: fallbackQty,
+          confidence: /^STK\b/i.test(clean) ? "high" : "medium",
+          notes: isOffline
+            ? "Parsed offline deterministically — please confirm before saving."
+            : "Parsed deterministically from STK code.",
+        },
+      ]);
+      setSmsSource(isOffline ? "offline-deterministic" : "deterministic");
+      setSmsParsing(false);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/magani/groq", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "parse_sms",
+          text: clean,
+          catalogNames: supplierCatalog.map((c) => c.name),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          source?: string;
+          drafts?: { commodityName: string; suggestedQty: number; confidence: string; notes: string }[];
+        };
+        if (data.ok && data.drafts) {
+          setSmsDrafts(data.drafts);
+          setSmsSource(data.source ?? "groq");
+        }
+      }
+    } catch {
+      // ignore error
+    } finally {
+      setSmsParsing(false);
+    }
+  };
 
   // Request Medicine from Supplier Modal
   const [showReorderModal, setShowReorderModal] = useState(false);
@@ -445,6 +509,14 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                 <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
               {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="dash-pill-btn"
+              onClick={() => setCopilotOpen(true)}
+            >
+              Ask Copilot
             </button>
 
             <button
@@ -1289,6 +1361,90 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
               onSubmit={(e) => handleCountSubmit(e)}
               style={{ display: "flex", flexDirection: "column", gap: "12px" }}
             >
+              {/* Free-Text SMS / Field Note Staged Draft Parser */}
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#F7F6F2",
+                  border: "1px solid #E5E4DF",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                }}
+              >
+                <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#2C3A2B" }}>
+                  Free-Text SMS / Field Note (EN / SW / HA or STK Code)
+                </span>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <input
+                    type="text"
+                    className="auth-input"
+                    placeholder="e.g. STK AL6 12 or 'Baki pakiti 25 za ALu leo'"
+                    value={smsNote}
+                    onChange={(e) => setSmsNote(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="dash-pill-btn"
+                    onClick={() => {
+                      void handleParseSmsNote();
+                    }}
+                    disabled={smsParsing || !smsNote.trim()}
+                  >
+                    {smsParsing ? "Parsing..." : "Parse Draft"}
+                  </button>
+                </div>
+                {smsDrafts.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <span style={{ fontSize: "0.7rem", color: "#5a6156", fontWeight: 600 }}>
+                      Staged Draft ({smsSource}) — confirm before saving:
+                    </span>
+                    {smsDrafts.map((d, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "8px",
+                          padding: "8px 10px",
+                          background: "#FFFFFF",
+                          borderRadius: "8px",
+                          border: "1px solid #E5E4DF",
+                          fontSize: "0.75rem",
+                        }}
+                      >
+                        <div>
+                          <strong>{d.commodityName}</strong>: {d.suggestedQty} packs ({d.confidence})
+                          <div style={{ fontSize: "0.68rem", color: "#6b7268" }}>{d.notes}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-dark-pill"
+                          onClick={() => {
+                            const match = supplierCatalog.find((c) =>
+                              c.name.toLowerCase().includes(d.commodityName.toLowerCase().split(" ")[0])
+                            );
+                            if (match) {
+                              setSelectedCatalogId(String(match.id));
+                              setCountDrug(match.name);
+                              setCountCategory(match.category);
+                            } else {
+                              setCountDrug(d.commodityName);
+                            }
+                            setCountInput(String(d.suggestedQty));
+                            setCountChannel("sms");
+                            setTypoSuggestion(null);
+                          }}
+                        >
+                          Apply Draft
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: "0.75rem", fontWeight: 600 }}>
                   Select Medicine (from Supplier Catalog)
@@ -1627,6 +1783,11 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           </div>
         </div>
       )}
+      <MaganiCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        roleLabel={`Hospital / Clinic (${facilityName})`}
+      />
     </div>
   );
 };

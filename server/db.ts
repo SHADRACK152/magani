@@ -174,5 +174,54 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     )
   `;
 
+  // --- Seed real supplier accounts (non-demo) ---
+  const supplierInfos = [
+    { name: 'Asha Pharma', org_code: 'KE-ASHAP-001', country: 'kenya', pin: '1234' },
+    { name: 'MediPlus Nigeria', org_code: 'NG-MEDI-002', country: 'nigeria', pin: '1234' },
+    { name: 'HealthLink Kenya', org_code: 'KE-HLNK-003', country: 'kenya', pin: '1234' },
+    { name: 'PharmaTrust', org_code: 'NG-PTST-004', country: 'nigeria', pin: '1234' },
+    { name: 'CureWell', org_code: 'KE-CWEL-005', country: 'kenya', pin: '1234' },
+    { name: 'VitalMeds', org_code: 'NG-VTL-006', country: 'nigeria', pin: '1234' },
+  ];
+
+  // Insert suppliers and their catalog items
+  for (const sup of supplierInfos) {
+    await sql`
+      INSERT INTO organizations (org_code, org_type, name, country, pin_hash, is_demo)
+      VALUES (${sup.org_code}, 'supplier', ${sup.name}, ${sup.country}, ${hashPin(sup.pin)}, FALSE)
+      ON CONFLICT (org_code) DO NOTHING;
+    `;
+  // --- Daily medicine summary (aggregated per day) ---
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_medicine_summary (
+      summary_date DATE NOT NULL,
+      drug_name TEXT NOT NULL,
+      total_quantity INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (summary_date, drug_name)
+    )
+  `;
+    const catalogItems = [
+      { sku: `${sup.org_code}-001`, name: 'Amoxicillin DT', category: 'Antibiotic' },
+      { sku: `${sup.org_code}-002`, name: 'Artemether‑Lumen', category: 'Antimalarial' },
+      { sku: `${sup.org_code}-003`, name: 'Oxytocin', category: 'Obstetric' },
+    ];
+    for (const item of catalogItems) {
+      await sql`
+        INSERT INTO supplier_catalog (sku, name, category, supplier_org_code, supplier_name)
+        VALUES (${item.sku}, ${item.name}, ${item.category}, ${sup.org_code}, ${sup.name})
+        ON CONFLICT (sku) DO NOTHING;
+      `;
+  // --- Daily medicine summary (aggregated per day) ---
+  await sql`
+    CREATE TABLE IF NOT EXISTS daily_medicine_summary (
+      summary_date DATE NOT NULL,
+      drug_name TEXT NOT NULL,
+      total_quantity INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (summary_date, drug_name)
+    )
+  `;
+    }
+  }
+
   initialized = true;
 }

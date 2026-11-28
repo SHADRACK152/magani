@@ -1,0 +1,247 @@
+/**
+ * Magani — Guarded Groq API Service (Server-side only)
+ * Models:
+ *   - openai/gpt-oss-20b  -> fast structured SMS draft extraction
+ *   - openai/gpt-oss-120b -> multilingual supervisor digests & read-only state Q&A
+ * Never computes DSR, stockout probabilities, or risk tiers.
+ */
+
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+
+export type GroqMode = "parse_sms" | "supervisor_digest" | "state_qa";
+
+export interface SmsDraftItem {
+  commodityName: string;
+  suggestedQty: number;
+  confidence: "high" | "medium" | "low";
+  notes: string;
+}
+
+export interface ParseSmsResult {
+  ok: true;
+  source: "deterministic" | "groq" | "fallback";
+  drafts: SmsDraftItem[];
+  rawText: string;
+}
+
+const CODE_TO_COMMODITY: Record<string, string> = {
+  AL6: "Artemether-Lumefantrine 20/120mg",
+  AL12: "Artemether-Lumefantrine 20/120mg (12s)",
+  ALU: "Artemether-Lumefantrine 20/120mg",
+  OXY: "Oxytocin 10IU",
+  AMX: "Amoxicillin DT 250mg",
+  AMOX: "Amoxicillin DT 250mg",
+  RDT: "Malaria RDT Kits",
+  ORS: "ORS Sachets",
+  ZINC: "Zinc Sulfate 20mg",
+  CEF: "Ceftriaxone 1g Injection",
+};
+
+/** Deterministic parser for structured SMS codes like "STK AL6 12 AL12 0 RDT 40" */
+export function parseDeterministicSms(text: string): SmsDraftItem[] | null {
+  const clean = text.trim();
+  if (!/^STK\b/i.test(clean)) return null;
+  const tokens = clean.replace(/^STK\s+/i, "").split(/\s+/);
+  const drafts: SmsDraftItem[] = [];
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const code = tokens[i].toUpperCase();
+    const qty = Number(tokens[i + 1]);
+    if (!Number.isFinite(qty) || qty < 0) continue;
+    drafts.push({
+      commodityName: CODE_TO_COMMODITY[code] ?? code,
+      suggestedQty: qty,
+      confidence: "high",
+      notes: `Parsed deterministically from structured SMS code "${code} ${qty}".`,
+    });
+  }
+  return drafts.length > 0 ? drafts : null;
+}
+
+/** Deterministic fallback for free-text notes when offline or Groq unavailable */
+export function parseFallbackFreeText(text: string): SmsDraftItem[] {
+  const nums = [...text.matchAll(/\b(\d+)\b/g)].map((m) => Number(m[1]));
+  const qty = nums[0] ?? 0;
+  const lower = text.toLowerCase();
+  let commodityName = "Artemether-Lumefantrine 20/120mg";
+  if (lower.includes("oxytocin") || lower.includes("oxy")) commodityName = "Oxytocin 10IU";
+  else if (lower.includes("amox")) commodityName = "Amoxicillin DT 250mg";
+  else if (lower.includes("rdt")) commodityName = "Malaria RDT Kits";
+  else if (lower.includes("ors")) commodityName = "ORS Sachets";
+  else if (lower.includes("cef")) commodityName = "Ceftriaxone 1g Injection";
+  else if (lower.includes("zinc")) commodityName = "Zinc Sulfate 20mg";
+
+  return [
+    {
+      commodityName,
+      suggestedQty: qty,
+      confidence: nums.length > 0 ? "medium" : "low",
+      notes: "Extracted via offline/deterministic fallback rule. Please verify before saving.",
+    },
+  ];
+}
+
+async function callGroqChat(
+  model: string,
+  messages: { role: "system" | "user"; content: string }[],
+  temperature = 0.2,
+  max_tokens = 500
+): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY is not configured");
+  }
+
+  const res = await fetch(GROQ_CHAT_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature,
+      max_tokens,
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  if (res.status === 429) {
+    throw new Error("Groq API rate limit reached (429)");
+  }
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Groq API error ${res.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const json = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  const content = json.choices?.[0]?.message?.content?.trim();
+  if (!content) {
+    throw new Error("Empty response from Groq API");
+  }
+  return content;
+}
+
+export async function handleParseSms(
+  text: string,
+  catalogNames: string[] = []
+): Promise<ParseSmsResult> {
+  const det = parseDeterministicSms(text);
+  if (det) {
+    return { ok: true, source: "deterministic", drafts: det, rawText: text };
+  }
+
+  try {
+    const sysPrompt = [
+      "You extract medicine stock counts from rural clinic SMS/field notes (English, Kiswahili, or Hausa).",
+      "NEVER compute DSR, stockout probabilities, or risk tiers.",
+      "Return ONLY valid JSON: {\"drafts\": [{\"commodityName\": string, \"suggestedQty\": number, \"confidence\": \"high\"|\"medium\"|\"low\", \"notes\": string}]}",
+      catalogNames.length > 0
+        ? `Match against known commodities when possible: ${catalogNames.slice(0, 35).join(", ")}.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const raw = await callGroqChat(
+      "openai/gpt-oss-20b",
+      [
+        { role: "system", content: sysPrompt },
+        { role: "user", content: text },
+      ],
+      0.1,
+      400
+    );
+
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw) as {
+      drafts?: SmsDraftItem[];
+    };
+    if (Array.isArray(parsed.drafts) && parsed.drafts.length > 0) {
+      return { ok: true, source: "groq", drafts: parsed.drafts, rawText: text };
+    }
+  } catch (err) {
+    console.warn("Groq parse_sms fallback:", err instanceof Error ? err.message : err);
+  }
+
+  return {
+    ok: true,
+    source: "fallback",
+    drafts: parseFallbackFreeText(text),
+    rawText: text,
+  };
+}
+
+export async function handleSupervisorDigest(input: {
+  jurisdiction: string;
+  language: "en" | "sw" | "ha";
+  criticalCount: number;
+  unknownCount: number;
+  pendingTransfersCount: number;
+  topAlerts: { facility: string; commodity: string; dsrLabel: string }[];
+}): Promise<{ ok: true; source: "groq" | "fallback"; digestText: string }> {
+  const langLabel =
+    input.language === "sw" ? "Kiswahili" : input.language === "ha" ? "Hausa" : "English";
+
+  const fallbackText =
+    input.language === "sw"
+      ? `[Simulated Facility / Supply Data] Muhtasari wa ${input.jurisdiction}: Tahadhari hatari ${input.criticalCount}, ripoti zisizojulikana (Unknown) ${input.unknownCount}, uhamisho unaosubiri ${input.pendingTransfersCount}.`
+      : input.language === "ha"
+        ? `[Simulated Facility / Supply Data] Takaitaccen rahoton ${input.jurisdiction}: Gargadin gaggawa ${input.criticalCount}, rahotannin da ba a sani ba (Unknown) ${input.unknownCount}, musayar da ke jira ${input.pendingTransfersCount}.`
+        : `[Simulated Facility / Supply Data] ${input.jurisdiction} Weekly Digest: ${input.criticalCount} Critical alerts, ${input.unknownCount} Unknown/missing reports, ${input.pendingTransfersCount} peer transfers pending review.`;
+
+  try {
+    const sysPrompt =
+      `Write a concise, grounded weekly SMS/WhatsApp digest in ${langLabel} for a rural health supply supervisor. ` +
+      `Use ONLY the exact numbers provided in the JSON. Do NOT invent facilities, medicines, or percentages. ` +
+      `Include the label "Simulated Facility / Supply Data".`;
+
+    const digestText = await callGroqChat(
+      "openai/gpt-oss-120b",
+      [
+        { role: "system", content: sysPrompt },
+        { role: "user", content: JSON.stringify(input) },
+      ],
+      0.2,
+      350
+    );
+    return { ok: true, source: "groq", digestText };
+  } catch (err) {
+    console.warn("Groq supervisor_digest fallback:", err instanceof Error ? err.message : err);
+    return { ok: true, source: "fallback", digestText: fallbackText };
+  }
+}
+
+export async function handleStateQa(input: {
+  question: string;
+  snapshot: Record<string, unknown>;
+}): Promise<{ ok: true; source: "groq" | "fallback"; answer: string }> {
+  const fallbackAnswer =
+    "Read-only snapshot summary: Check the dashboard KPIs and tables for live Simulated Facility / Supply Data counts and Synthetic Case Study Data benchmarks (Groq API unavailable or offline).";
+
+  try {
+    const sysPrompt =
+      "You are Magani Copilot, a read-only assistant. Answer ONLY using the provided JSON snapshot. " +
+      "NEVER invent numbers, compute new stockout probabilities, or claim simulated/synthetic figures are real-world evidence. " +
+      "Keep answers concise (2-4 sentences).";
+
+    const answer = await callGroqChat(
+      "openai/gpt-oss-120b",
+      [
+        { role: "system", content: sysPrompt },
+        {
+          role: "user",
+          content: `Snapshot:\n${JSON.stringify(input.snapshot).slice(0, 6000)}\n\nQuestion: ${input.question}`,
+        },
+      ],
+      0.15,
+      400
+    );
+    return { ok: true, source: "groq", answer };
+  } catch (err) {
+    console.warn("Groq state_qa fallback:", err instanceof Error ? err.message : err);
+    return { ok: true, source: "fallback", answer: fallbackAnswer };
+  }
+}

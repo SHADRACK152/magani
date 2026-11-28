@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { useMaganiStore } from "../data/sharedStore";
 import type {
   CatalogItem,
@@ -98,6 +99,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [leadInput, setLeadInput] = useState(String(avgLeadDays));
   const [showExpiryModal, setShowExpiryModal] = useState(false);
   const [expirySku, setExpirySku] = useState("");
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   // Add catalog item modal
   const [showAddCatalogModal, setShowAddCatalogModal] = useState(false);
@@ -383,6 +385,14 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
               {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="dash-pill-btn"
+              onClick={() => setCopilotOpen(true)}
+            >
+              Ask Copilot
             </button>
 
             <button
@@ -1283,6 +1293,11 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
           </div>
         </div>
       )}
+      <MaganiCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        roleLabel={`Medical Supplier (${supplierName})`}
+      />
     </div>
   );
 };

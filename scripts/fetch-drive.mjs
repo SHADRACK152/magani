@@ -1,32 +1,34 @@
 import { mkdirSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
 
-const files = {
-  'country.csv': '1dA50V5SwZ8gdS-qYV4xTZ1U0PEta2dq5',
-  'date.csv': '1jYOFBeukpRcZ3iNEQ0mTSH5hdUy7xZ-T',
-  'health_system.csv': '165caMd4dLLUOQzdLT-kku13AWA5yGAuG',
-  'fact_health_performance.csv': '1AinGb0tk5EHkWk93rRJgJjKXN8dlDiV-',
-  'workforce.csv': '1r4fkWv9cvaYdFRI1z0D1LY5YtSiieDEo',
-};
+const folderId = '1yzjchjj5GMOLUcM-bXeISxjlqzgCXSly';
+const embedUrl = `https://drive.google.com/embeddedfolderview?id=${folderId}#list`;
+const res = await fetch(embedUrl, {
+  headers: { 'User-Agent': 'Mozilla/5.0' }
+});
+const html = await res.text();
+console.log('Embed HTML length:', html.length);
 
-const outDir = resolve('public/data/synthetic');
-mkdirSync(outDir, { recursive: true });
+const entryRegex = /id="entry-([a-zA-Z0-9_-]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g;
+const found = {};
+for (const m of html.matchAll(entryRegex)) {
+  const id = m[1];
+  const title = m[2].trim();
+  console.log('Found entry:', title, '->', id);
+  found[title] = id;
+}
 
-await Promise.all(
-  Object.entries(files).map(async ([name, id]) => {
+if (Object.keys(found).length > 0) {
+  const outDir = resolve('public/data/synthetic');
+  mkdirSync(outDir, { recursive: true });
+  for (const [name, id] of Object.entries(found)) {
     const dlUrl = `https://drive.google.com/uc?export=download&id=${id}`;
-    const fRes = await fetch(dlUrl, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(25000),
-    });
+    const fRes = await fetch(dlUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
     const buf = await fRes.arrayBuffer();
     const text = new TextDecoder('utf-8').decode(buf).replace(/^\uFEFF/, '');
-    const lines = text.trim().split('\n');
-    console.log(`${name}: ${lines.length} lines | header: ${lines[0]?.slice(0, 100)}`);
+    console.log(`Downloaded ${name}: ${text.length} chars, header:`, text.split('\n')[0]?.slice(0, 140));
     if (!text.startsWith('<!DOCTYPE') && !text.startsWith('<html')) {
       writeFileSync(resolve(outDir, name), text, 'utf8');
-    } else {
-      console.error(`ERROR: ${name} returned HTML`);
     }
-  })
-);
+  }
+}

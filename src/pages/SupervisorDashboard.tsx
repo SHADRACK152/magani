@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { useMaganiStore } from "../data/sharedStore";
 import {
   computeMacroScorecard,
@@ -201,6 +202,41 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [showAnomaliesModal, setShowAnomaliesModal] = useState(false);
   const [showDigestModal, setShowDigestModal] = useState(false);
   const [digestSent, setDigestSent] = useState(false);
+  const [digestLang, setDigestLang] = useState<"en" | "sw" | "ha">(session?.language ?? "en");
+  const [digestText, setDigestText] = useState("");
+  const [digestLoading, setDigestLoading] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+
+  const handleDraftDigest = async () => {
+    setDigestLoading(true);
+    try {
+      const res = await fetch("/api/magani/groq", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "supervisor_digest",
+          jurisdiction: jurisdiction || scope,
+          language: digestLang,
+          criticalCount,
+          unknownCount,
+          pendingTransfersCount,
+          topAlerts: sortedQueue.slice(0, 3).map((q) => ({
+            facility: q.facility,
+            commodity: q.commodity,
+            dsrLabel: q.dsrLabel,
+          })),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; digestText?: string };
+        if (data.ok && data.digestText) setDigestText(data.digestText);
+      }
+    } catch {
+      // ignore error
+    } finally {
+      setDigestLoading(false);
+    }
+  };
 
   const sortedQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -362,6 +398,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
               {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="dash-pill-btn"
+              onClick={() => setCopilotOpen(true)}
+            >
+              Ask Copilot
             </button>
 
             <button
@@ -1434,6 +1478,36 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <p style={{ margin: 0, fontSize: "0.82rem", color: "#5a6156", lineHeight: 1.5 }}>
               Scope: <strong>{jurisdiction || scope}</strong>. Summary includes {criticalCount} critical stockout alerts, {unknownCount} missing facility logs (Unknown), and {pendingTransfersCount} peer transfers ready for dispatch.
             </p>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <select
+                className="auth-input auth-select"
+                value={digestLang}
+                onChange={(e) => setDigestLang(e.target.value as "en" | "sw" | "ha")}
+                aria-label="Digest language"
+              >
+                <option value="en">English</option>
+                <option value="sw">Kiswahili</option>
+                <option value="ha">Hausa</option>
+              </select>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => {
+                  void handleDraftDigest();
+                }}
+                disabled={digestLoading}
+              >
+                {digestLoading ? "Drafting..." : "Draft with Groq AI"}
+              </button>
+            </div>
+            {digestText && (
+              <textarea
+                rows={4}
+                className="auth-input"
+                value={digestText}
+                onChange={(e) => setDigestText(e.target.value)}
+              />
+            )}
             {digestSent ? (
               <span className="dash-status-pill healthy" style={{ width: "fit-content" }}>
                 ✓ Digest queued for sub-county &amp; LGA focal persons
@@ -1444,7 +1518,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 className="btn-dark-pill"
                 onClick={() => {
                   setDigestSent(true);
-                  pushActivity("Weekly SMS digest sent");
+                  pushActivity(`Weekly ${digestLang.toUpperCase()} digest sent`);
                 }}
               >
                 Send Weekly Digest
@@ -1453,6 +1527,12 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
         </div>
       )}
+
+      <MaganiCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        roleLabel={`County / LGA Supervisor (${jurisdiction || supervisorName})`}
+      />
     </div>
   );
 };

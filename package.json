@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test": "npx jest --detectOpenHandles --forceExit",
     "dev": "concurrently \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite",
     "dev:api": "tsx watch server/index.ts",
@@ -25,6 +26,8 @@
     "concurrently": "^10.0.7",
     "tsx": "^4.23.15",
     "typescript": "~5.7.2",
-    "vite": "^6.0.5"
+    "jest": "^30.5.2",
+    "ts-jest": "^29.2.5",
+    "@types/jest": "^29.5.12"
   }
 }
