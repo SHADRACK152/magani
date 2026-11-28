@@ -1,4 +1,8 @@
-import express from "express";
+import serverlessHttp from 'serverless-http';
+
+// Export the Express app as a serverless function for Vercel
+export default serverlessHttp(app);
+
 import dotenv from "dotenv";
 import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db";
 import {
