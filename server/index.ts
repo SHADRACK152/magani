@@ -28,22 +28,22 @@ ensureSchemaAndSeed().catch((err) => {
   console.error("Failed to initialize Neon database:", err);
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.get("/api/health", async (_req, res) => {
   try {
@@ -55,61 +55,61 @@ app.get("/api/health", async (_req, res) => {
       serverTime: rows[0]?.server_time,
     });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Health check error:", err);
     res.status(500).json({ ok: false, error: "Database connection failed" });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/auth/login", async (req, res) => {
   try {
@@ -123,22 +123,22 @@ app.post("/api/auth/login", async (req, res) => {
     if (!identifier?.trim() || !pin?.trim()) {
       res.status(400).json({ ok: false, error: "Organization ID and PIN are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -156,83 +156,83 @@ app.post("/api/auth/login", async (req, res) => {
     if (!org || !verifyPin(pin.trim(), org.pin_hash)) {
       res.status(401).json({ ok: false, error: "Invalid organization ID or PIN." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
     const { pin_hash: _omitted, ...safeOrg } = org;
     res.json({ ok: true, organization: safeOrg });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Login error:", err);
     res.status(500).json({ ok: false, error: "Unable to sign in right now." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/auth/reset-pin", async (req, res) => {
   try {
@@ -249,22 +249,22 @@ app.post("/api/auth/reset-pin", async (req, res) => {
         error: "Organization ID/Name, Registry Code, and New PIN are required.",
       });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -274,22 +274,22 @@ app.post("/api/auth/reset-pin", async (req, res) => {
         error: "New PIN or password must be at least 4 characters.",
       });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -309,22 +309,22 @@ app.post("/api/auth/reset-pin", async (req, res) => {
         error: "No matching organization found for that ID and Registry Code.",
       });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -334,61 +334,61 @@ app.post("/api/auth/reset-pin", async (req, res) => {
       name: rows[0].name,
     });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Reset PIN error:", err);
     res.status(500).json({ ok: false, error: "Unable to reset PIN right now." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/auth/register", async (req, res) => {
   try {
@@ -423,22 +423,22 @@ app.post("/api/auth/register", async (req, res) => {
         error: "Organization Name and Registry / License Code are required.",
       });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -466,61 +466,61 @@ app.post("/api/auth/register", async (req, res) => {
 
     res.status(201).json({ ok: true, organization: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Register error:", err);
     res.status(500).json({ ok: false, error: "Failed to register organization." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.get("/api/radar", async (_req, res) => {
   try {
@@ -532,61 +532,61 @@ app.get("/api/radar", async (_req, res) => {
     `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Radar fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load radar items." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/radar/:id/transfer", async (req, res) => {
   try {
@@ -602,81 +602,81 @@ app.post("/api/radar/:id/transfer", async (req, res) => {
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Radar item not found." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     res.json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Transfer toggle error:", err);
     res.status(500).json({ ok: false, error: "Failed to update transfer status." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/access-requests", async (req, res) => {
   try {
@@ -685,22 +685,22 @@ app.post("/api/access-requests", async (req, res) => {
     if (!facilityName?.trim()) {
       res.status(400).json({ ok: false, error: "Facility name is required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -710,61 +710,61 @@ app.post("/api/access-requests", async (req, res) => {
     `;
     res.status(201).json({ ok: true, request: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Access request error:", err);
     res.status(500).json({ ok: false, error: "Failed to submit access request." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/newsletter", async (req, res) => {
   try {
@@ -773,22 +773,22 @@ app.post("/api/newsletter", async (req, res) => {
     if (!email?.trim()) {
       res.status(400).json({ ok: false, error: "Email is required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     await sql`
@@ -798,61 +798,61 @@ app.post("/api/newsletter", async (req, res) => {
     `;
     res.status(201).json({ ok: true });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Newsletter error:", err);
     res.status(500).json({ ok: false, error: "Failed to subscribe." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 // ─── SUPPLIER CATALOG & FACILITY REORDERS ───────────────────
 app.get("/api/catalog", async (req, res) => {
@@ -888,61 +888,61 @@ app.get("/api/catalog", async (req, res) => {
           `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Catalog fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load supplier catalog." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/catalog", async (req, res) => {
   try {
@@ -970,22 +970,22 @@ app.post("/api/catalog", async (req, res) => {
     if (!sku?.trim() || !name?.trim() || !supplierOrgCode?.trim()) {
       res.status(400).json({ ok: false, error: "SKU, commodity name, and supplier ID are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -1008,61 +1008,61 @@ app.post("/api/catalog", async (req, res) => {
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Catalog create error:", err);
     res.status(500).json({ ok: false, error: "Failed to add commodity to catalog." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
   try {
@@ -1071,22 +1071,22 @@ app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid catalog ID." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -1098,81 +1098,81 @@ app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Catalog item not found." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     res.json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Flag expiry error:", err);
     res.status(500).json({ ok: false, error: "Failed to flag expiry risk." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.get("/api/reorders", async (req, res) => {
   try {
@@ -1194,61 +1194,61 @@ app.get("/api/reorders", async (req, res) => {
         `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Reorders fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load reorder queue." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/reorders", async (req, res) => {
   try {
@@ -1278,22 +1278,22 @@ app.post("/api/reorders", async (req, res) => {
     if (!facilityOrgCode?.trim() || !facilityName?.trim() || !commodity?.trim()) {
       res.status(400).json({ ok: false, error: "Facility and commodity are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -1316,61 +1316,61 @@ app.post("/api/reorders", async (req, res) => {
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Reorder create error:", err);
     res.status(500).json({ ok: false, error: "Failed to submit reorder request." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.patch("/api/reorders/:id/dispatch", async (req, res) => {
   try {
@@ -1379,22 +1379,22 @@ app.patch("/api/reorders/:id/dispatch", async (req, res) => {
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid reorder ID." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -1406,81 +1406,81 @@ app.patch("/api/reorders/:id/dispatch", async (req, res) => {
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Reorder request not found." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     res.json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Dispatch error:", err);
     res.status(500).json({ ok: false, error: "Failed to schedule dispatch." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 // ─── SUPPLIER DIRECTORY & CLINIC CONTRACTS ──────────────────
 app.get("/api/suppliers", async (_req, res) => {
@@ -1498,61 +1498,61 @@ app.get("/api/suppliers", async (_req, res) => {
     `;
     res.json({ ok: true, suppliers: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Suppliers fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load suppliers directory." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.get("/api/contracts", async (req, res) => {
   try {
@@ -1580,61 +1580,61 @@ app.get("/api/contracts", async (req, res) => {
           `;
     res.json({ ok: true, contracts: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Contracts fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load contracts." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/contracts", async (req, res) => {
   try {
@@ -1649,22 +1649,22 @@ app.post("/api/contracts", async (req, res) => {
     if (!clinicOrgCode?.trim() || !supplierOrgCode?.trim()) {
       res.status(400).json({ ok: false, error: "Clinic and Supplier codes are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -1676,61 +1676,61 @@ app.post("/api/contracts", async (req, res) => {
     `;
     res.status(201).json({ ok: true, contract: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Contract sign error:", err);
     res.status(500).json({ ok: false, error: "Failed to sign supplier contract." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 // ─── ANOMALIES & PEER TRANSFERS (SHARED OVERSIGHT) ───────────
 app.get("/api/anomalies", async (_req, res) => {
@@ -1743,61 +1743,61 @@ app.get("/api/anomalies", async (_req, res) => {
     `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Anomalies fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load anomalies." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/anomalies", async (req, res) => {
   try {
@@ -1812,22 +1812,22 @@ app.post("/api/anomalies", async (req, res) => {
     if (!facilityName?.trim() || !type?.trim() || !detail?.trim()) {
       res.status(400).json({ ok: false, error: "Facility name, type, and detail are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -1837,61 +1837,61 @@ app.post("/api/anomalies", async (req, res) => {
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Anomaly create error:", err);
     res.status(500).json({ ok: false, error: "Failed to log anomaly." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.patch("/api/anomalies/:id", async (req, res) => {
   try {
@@ -1901,22 +1901,22 @@ app.patch("/api/anomalies/:id", async (req, res) => {
     if (!Number.isFinite(id) || !status) {
       res.status(400).json({ ok: false, error: "Invalid anomaly update." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -1928,81 +1928,81 @@ app.patch("/api/anomalies/:id", async (req, res) => {
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Anomaly not found." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     res.json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Anomaly update error:", err);
     res.status(500).json({ ok: false, error: "Failed to update anomaly." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.get("/api/transfers", async (_req, res) => {
   try {
@@ -2015,61 +2015,61 @@ app.get("/api/transfers", async (_req, res) => {
     `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Transfers fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load transfers." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/transfers", async (req, res) => {
   try {
@@ -2102,22 +2102,22 @@ app.post("/api/transfers", async (req, res) => {
     if (!receivingClinic?.trim() || !commodity?.trim()) {
       res.status(400).json({ ok: false, error: "Receiving clinic and commodity are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -2134,61 +2134,61 @@ app.post("/api/transfers", async (req, res) => {
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Transfer create error:", err);
     res.status(500).json({ ok: false, error: "Failed to create peer transfer." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.patch("/api/transfers/:id/approve", async (req, res) => {
   try {
@@ -2197,22 +2197,22 @@ app.patch("/api/transfers/:id/approve", async (req, res) => {
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid transfer ID." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     const rows = await sql`
@@ -2225,81 +2225,81 @@ app.patch("/api/transfers/:id/approve", async (req, res) => {
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Transfer not found." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
     res.json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Transfer approve error:", err);
     res.status(500).json({ ok: false, error: "Failed to approve transfer." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 // ─── CLINIC STOCK COUNTS (DB-BACKED) ────────────────────────
 app.get("/api/stock-counts", async (req, res) => {
@@ -2324,61 +2324,61 @@ app.get("/api/stock-counts", async (req, res) => {
         `;
     res.json({ ok: true, items: rows });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Stock counts fetch error:", err);
     res.status(500).json({ ok: false, error: "Failed to load clinic stock counts." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 app.post("/api/stock-counts", async (req, res) => {
   try {
@@ -2412,22 +2412,22 @@ app.post("/api/stock-counts", async (req, res) => {
     if (!facilityOrgCode?.trim() || !facilityName?.trim() || !drugName?.trim()) {
       res.status(400).json({ ok: false, error: "Facility and drug name are required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       return;
     }
 
@@ -2457,61 +2457,61 @@ app.post("/api/stock-counts", async (req, res) => {
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Stock count save error:", err);
     res.status(500).json({ ok: false, error: "Failed to save stock count." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
 
 // ─── GUARDED GROQ API ROUTE ─────────────────────────────────
 app.post("/api/magani/groq", async (req, res) => {
@@ -2525,22 +2525,22 @@ app.post("/api/magani/groq", async (req, res) => {
       if (!text.trim()) {
         res.status(400).json({ ok: false, error: "SMS or field note text is required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+        // Daily medicine summary endpoint
+        app.get("/api/medicine-summary", async (_req, res) => {
+          try {
+            await ensureSchemaAndSeed();
+            const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+            res.json({ ok: true, summary: rows });
+          } catch (err) {
+            console.error("Medicine summary error:", err);
+            res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+          }
+        });
         return;
       }
       const result = await handleParseSms(text.trim(), catalogNames);
@@ -2573,22 +2573,22 @@ app.post("/api/magani/groq", async (req, res) => {
         topAlerts,
       });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       res.json(result);
       return;
     }
@@ -2601,121 +2601,119 @@ app.post("/api/magani/groq", async (req, res) => {
       if (!question.trim()) {
         res.status(400).json({ ok: false, error: "Question is required." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+        // Daily medicine summary endpoint
+        app.get("/api/medicine-summary", async (_req, res) => {
+          try {
+            await ensureSchemaAndSeed();
+            const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+            res.json({ ok: true, summary: rows });
+          } catch (err) {
+            console.error("Medicine summary error:", err);
+            res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+          }
+        });
         return;
       }
       const result = await handleStateQa({ question: question.trim(), snapshot });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+      // Daily medicine summary endpoint
+      app.get("/api/medicine-summary", async (_req, res) => {
+        try {
+          await ensureSchemaAndSeed();
+          const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+          res.json({ ok: true, summary: rows });
+        } catch (err) {
+          console.error("Medicine summary error:", err);
+          res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+        }
+      });
       res.json(result);
       return;
     }
 
     res.status(400).json({ ok: false, error: "Invalid Groq mode." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   } catch (err) {
     console.error("Groq route error:", err);
     res.status(500).json({ ok: false, error: "Failed to process Groq request." });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+    // Daily medicine summary endpoint
+    app.get("/api/medicine-summary", async (_req, res) => {
+      try {
+        await ensureSchemaAndSeed();
+        const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+        res.json({ ok: true, summary: rows });
+      } catch (err) {
+        console.error("Medicine summary error:", err);
+        res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+      }
+    });
   }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
-
-app.listen(PORT, () => {
-  console.log(`Magani API server running on http://localhost:${PORT}`);
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
 });
 
-  // Daily medicine summary endpoint
-  app.get("/api/medicine-summary", async (_req, res) => {
-    try {
-      await ensureSchemaAndSeed();
-      const rows = await sql`\
+export default serverlessHttp(app);
+
+// Daily medicine summary endpoint
+app.get("/api/medicine-summary", async (_req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
         WHERE summary_date = CURRENT_DATE
         ORDER BY total_quantity DESC\
       `;
-      res.json({ ok: true, summary: rows });
-    } catch (err) {
-      console.error("Medicine summary error:", err);
-      res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
-    }
-  });
+    res.json({ ok: true, summary: rows });
+  } catch (err) {
+    console.error("Medicine summary error:", err);
+    res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
+  }
+});
