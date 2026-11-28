@@ -1,0 +1,1380 @@
+import React, { useEffect, useMemo, useState } from "react";
+import type { ActivityEvent, AlertItem, TransferInboxItem } from "../data/dashboardData";
+import type { MaganiSession } from "../data/sessionStore";
+import "./ClinicDashboard.css";
+
+type DashTab = "dashboard" | "inventory" | "transfers" | "suppliers";
+type RangeKey = "This week" | "Last 30 days" | "This quarter";
+
+const CATEGORIES = ["Antimal.", "Antibio.", "Maternal", "IV Fluids", "Supplies", "Diabetes"] as const;
+
+interface SupplierCatalogOption {
+  id: number;
+  sku: string;
+  name: string;
+  category: string;
+  depot_stock: number;
+  unit: string;
+  nearest_expiry: string;
+  supplier_org_code: string;
+  supplier_name: string;
+}
+
+interface ClinicStorageState {
+  alerts: (Omit<AlertItem, "status"> & { status: "critical" | "watch" | "healthy" })[];
+  transfers: TransferInboxItem[];
+  activities: ActivityEvent[];
+}
+
+function loadClinicState(orgId: string): ClinicStorageState {
+  try {
+    const raw = localStorage.getItem(`magani-clinic-${orgId}`);
+    if (raw) return JSON.parse(raw) as ClinicStorageState;
+  } catch {
+    // ignore storage errors
+  }
+  return { alerts: [], transfers: [], activities: [] };
+}
+
+interface ClinicDashboardProps {
+  session: MaganiSession | null;
+  onBackHome: () => void;
+  onSignOut: () => void;
+}
+
+export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
+  session,
+  onBackHome,
+  onSignOut,
+}) => {
+  const orgId = session?.orgId ?? "default";
+  const facilityName = session?.organizationName ?? "My Facility";
+  const jurisdiction = session?.jurisdiction ?? "";
+
+  const [activeTab, setActiveTab] = useState<DashTab>("dashboard");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isOffline, setIsOffline] = useState(session?.roleConfig?.offlinePref === "pwa");
+  const [range, setRange] = useState<RangeKey>("This week");
+  const [hoveredBar, setHoveredBar] = useState<string | null>(null);
+
+  const initial = useMemo(() => loadClinicState(orgId), [orgId]);
+  const [alerts, setAlerts] = useState<ClinicStorageState["alerts"]>(initial.alerts);
+  const [transfers, setTransfers] = useState<TransferInboxItem[]>(initial.transfers);
+  const [activities, setActivities] = useState<ActivityEvent[]>(initial.activities);
+
+  const [selectedAlert, setSelectedAlert] = useState<ClinicStorageState["alerts"][number] | null>(null);
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+
+  // Log Weekly Count Modal
+  const [showCountModal, setShowCountModal] = useState(false);
+  const [supplierCatalog, setSupplierCatalog] = useState<SupplierCatalogOption[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string>("");
+  const [countDrug, setCountDrug] = useState("");
+  const [countCategory, setCountCategory] = useState<string>("Antimal.");
+  const [countInput, setCountInput] = useState("");
+  const [dailyBurnInput, setDailyBurnInput] = useState("5");
+  const [leadTimeInput, setLeadTimeInput] = useState("10");
+  const [typoSuggestion, setTypoSuggestion] = useState<number | null>(null);
+
+  // Request Medicine from Supplier Modal
+  const [showReorderModal, setShowReorderModal] = useState(false);
+  const [reorderCatalogId, setReorderCatalogId] = useState<string>("");
+  const [reorderQty, setReorderQty] = useState("50");
+
+  const fetchSupplierCatalog = async () => {
+    setCatalogLoading(true);
+    try {
+      const res = await fetch("/api/catalog");
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; items?: SupplierCatalogOption[] };
+        if (data.ok && data.items) {
+          setSupplierCatalog(data.items);
+          if (data.items.length > 0 && !selectedCatalogId) {
+            setSelectedCatalogId(String(data.items[0].id));
+            setCountDrug(data.items[0].name);
+            setCountCategory(data.items[0].category);
+            setReorderCatalogId(String(data.items[0].id));
+          }
+        }
+      }
+    } catch {
+      // ignore fetch error
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchSupplierCatalog();
+  }, []);
+
+  // Surplus / Incoming Note Modal
+  const [quickModal, setQuickModal] = useState<"incoming" | "surplus" | null>(null);
+  const [quickNote, setQuickNote] = useState("");
+
+  useEffect(() => {
+    localStorage.setItem(
+      `magani-clinic-${orgId}`,
+      JSON.stringify({ alerts, transfers, activities })
+    );
+  }, [orgId, alerts, transfers, activities]);
+
+  const filteredAlerts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = !q
+      ? alerts
+      : alerts.filter(
+          (a) =>
+            a.drugName.toLowerCase().includes(q) ||
+            a.category.toLowerCase().includes(q) ||
+            a.status.toLowerCase().includes(q)
+        );
+    return showAllAlerts ? list : list.slice(0, 4);
+  }, [alerts, searchQuery, showAllAlerts]);
+
+  const criticalCount = alerts.filter((a) => a.status === "critical").length;
+  const watchCount = alerts.filter((a) => a.status === "watch").length;
+  const healthyCount = alerts.filter((a) => a.status === "healthy").length;
+  const pendingTransfersCount = transfers.filter((t) => t.status === "Pending").length;
+  const avgDays =
+    alerts.length > 0
+      ? Math.round(alerts.reduce((acc, a) => acc + a.daysRemaining, 0) / alerts.length)
+      : 0;
+
+  const healthyPct =
+    alerts.length > 0 ? Math.round((healthyCount / alerts.length) * 100) : 0;
+
+  // Dynamic category bars from real logged items
+  const bars = useMemo(() => {
+    return CATEGORIES.map((cat, idx) => {
+      const items = alerts.filter((a) => a.category === cat);
+      const avgCatDays =
+        items.length > 0
+          ? Math.min(40, Math.round(items.reduce((s, i) => s + i.daysRemaining, 0) / items.length))
+          : 0;
+      const catHealthy =
+        items.length > 0
+          ? Math.round((items.filter((i) => i.status === "healthy").length / items.length) * 100)
+          : 0;
+      return {
+        label: cat,
+        packs: avgCatDays,
+        tone: (idx % 2 === 0 ? "sage" : "olive") as "sage" | "olive",
+        healthyPct: catHealthy,
+      };
+    });
+  }, [alerts]);
+
+  // Dynamic donut arcs (circumference = 2 * pi * 52 ≈ 326.7)
+  const C = 327;
+  const totalItems = alerts.length;
+  const healthyArc = totalItems > 0 ? (healthyCount / totalItems) * C : 0;
+  const watchArc = totalItems > 0 ? (watchCount / totalItems) * C : 0;
+  const criticalArc = totalItems > 0 ? (criticalCount / totalItems) * C : 0;
+
+  const handleApproveTransfer = (id: string) => {
+    setTransfers((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status: "Approved" } : t))
+    );
+    setActivities((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        title: "Approved peer-transfer",
+        timeAgo: "Just now",
+        kind: "transfer",
+      },
+      ...prev.slice(0, 3),
+    ]);
+  };
+
+  const handleRequestAlertTransfer = async (alert: ClinicStorageState["alerts"][number]) => {
+    const matched = supplierCatalog.find(
+      (c) => c.name.toLowerCase() === alert.drugName.toLowerCase()
+    );
+    try {
+      await fetch("/api/reorders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          facilityOrgCode: orgId,
+          facilityName,
+          supplierOrgCode: matched?.supplier_org_code ?? "",
+          commodity: alert.drugName,
+          batchId: matched?.sku ?? "",
+          requestedUnits: Math.max(20, alert.dailyBurn * alert.leadTimeDays),
+          unitLabel: matched?.unit ?? "packs",
+          facilityDsr: alert.daysRemaining,
+          status: alert.status === "healthy" ? "watch" : alert.status,
+        }),
+      });
+    } catch {
+      // ignore network error
+    }
+    setActivities((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        title: `Reorder requested (${alert.drugName.split(" ")[0]})`,
+        timeAgo: "Just now",
+        kind: "transfer",
+      },
+      ...prev.slice(0, 3),
+    ]);
+    setSelectedAlert(null);
+  };
+
+  const handleReorderSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosen = supplierCatalog.find((c) => String(c.id) === reorderCatalogId);
+    const qty = Math.max(1, Number(reorderQty) || 1);
+    if (!chosen) return;
+    const existing = alerts.find(
+      (a) => a.drugName.toLowerCase() === chosen.name.toLowerCase()
+    );
+    try {
+      await fetch("/api/reorders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          facilityOrgCode: orgId,
+          facilityName,
+          supplierOrgCode: chosen.supplier_org_code,
+          commodity: chosen.name,
+          batchId: chosen.sku,
+          requestedUnits: qty,
+          unitLabel: chosen.unit,
+          facilityDsr: existing?.daysRemaining ?? 0,
+          status: existing?.status === "healthy" ? "watch" : existing?.status ?? "critical",
+        }),
+      });
+    } catch {
+      // ignore network error
+    }
+    setActivities((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        title: `Requested ${qty} ${chosen.unit} ${chosen.name.split(" ")[0]}`,
+        timeAgo: "Just now",
+        kind: "transfer",
+      },
+      ...prev.slice(0, 3),
+    ]);
+    setShowReorderModal(false);
+  };
+
+  const handleCountSubmit = (e: React.FormEvent, overrideValue?: number) => {
+    e.preventDefault();
+    const drugName = countDrug.trim();
+    const numeric = overrideValue ?? Number(countInput);
+    const burn = Math.max(1, Number(dailyBurnInput) || 1);
+    const lead = Math.max(1, Number(leadTimeInput) || 10);
+    if (!drugName || !Number.isFinite(numeric) || numeric < 0) return;
+
+    const existing = alerts.find(
+      (a) => a.drugName.toLowerCase() === drugName.toLowerCase()
+    );
+    if (
+      existing &&
+      overrideValue === undefined &&
+      existing.currentPacks > 0 &&
+      ((numeric > 0 && numeric <= existing.currentPacks / 8) ||
+        numeric >= existing.currentPacks * 5)
+    ) {
+      const suggested =
+        numeric <= existing.currentPacks / 8
+          ? numeric * 10
+          : Math.round(numeric / 10);
+      setTypoSuggestion(suggested);
+      return;
+    }
+
+    const daysRemaining = Math.max(0, Math.round(numeric / burn));
+    const status: "critical" | "watch" | "healthy" =
+      daysRemaining < lead || daysRemaining < 7
+        ? "critical"
+        : daysRemaining <= 14
+          ? "watch"
+          : "healthy";
+
+    const nowTime = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const newItem: ClinicStorageState["alerts"][number] = {
+      id: existing?.id ?? `al-${Date.now()}`,
+      time: nowTime,
+      drugName,
+      quantityLabel: `Quantity: ${numeric} packs`,
+      currentPacks: numeric,
+      dailyBurn: burn,
+      daysRemaining,
+      leadTimeDays: lead,
+      status,
+      reason:
+        status === "critical"
+          ? `${daysRemaining} days of stock remaining is below the ${lead}-day resupply lead time.`
+          : status === "watch"
+            ? `${daysRemaining} days remaining is approaching the 14-day early-warning threshold.`
+            : `${daysRemaining} days of stock remaining is above the 14-day threshold.`,
+      peerMatch: session?.roleConfig?.nearestHub
+        ? `${session.roleConfig.nearestHub} (${session.roleConfig.hubTravelMins ?? 20} min)`
+        : "No peer hub linked",
+      category: countCategory,
+    };
+
+    setAlerts((prev) =>
+      existing
+        ? prev.map((a) => (a.id === existing.id ? newItem : a))
+        : [newItem, ...prev]
+    );
+    setActivities((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        title:
+          overrideValue !== undefined
+            ? `10x Typo verified (${drugName.split(" ")[0]})`
+            : `Count logged (${drugName.split(" ")[0]})`,
+        timeAgo: "Just now",
+        kind: overrideValue !== undefined ? "typo" : "count",
+      },
+      ...prev.slice(0, 3),
+    ]);
+    setTypoSuggestion(null);
+    setCountDrug("");
+    setCountInput("");
+    setShowCountModal(false);
+  };
+
+  const configuredHub = session?.roleConfig?.nearestHub;
+
+  return (
+    <div className="dash-shell">
+      {/* 1. TOP NAVIGATION BAR */}
+      <header className="dash-topbar">
+        <div className="dash-container dash-topbar-inner">
+          <div className="dash-nav-left">
+            <button
+              type="button"
+              className="dash-brand"
+              onClick={onBackHome}
+              title="Back to Magani Home"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 2.5C7.8 2.5 4.5 6.1 4.5 10.6C4.5 16.4 10.4 20.6 12 21.5C13.6 20.6 19.5 16.4 19.5 10.6C19.5 6.1 16.2 2.5 12 2.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                />
+                <path
+                  d="M7.5 11.5H9.8L11.1 8.5L13.1 14.5L14.4 11.5H16.5"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Magani</span>
+            </button>
+
+            <nav className="dash-nav-links" aria-label="Dashboard navigation">
+              {(
+                [
+                  { id: "dashboard", label: "Dashboard" },
+                  { id: "inventory", label: "Inventory Logs" },
+                  { id: "transfers", label: "Transfer Request" },
+                  { id: "suppliers", label: "Suppliers" },
+                ] as { id: DashTab; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`dash-nav-tab ${activeTab === tab.id ? "is-active" : ""}`}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          <div className="dash-nav-right">
+            <div className="dash-search-wrap">
+              <span className="dash-search-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.4" />
+                  <path d="M11 11l3.2 3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </svg>
+              </span>
+              <input
+                type="search"
+                className="dash-search-input"
+                placeholder="Search medicines, batches, or alerts..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search medicines, batches, or alerts"
+              />
+            </div>
+
+            <button
+              type="button"
+              className="dash-icon-btn"
+              aria-label="View critical alerts"
+              onClick={() => {
+                if (alerts[0]) setSelectedAlert(alerts[0]);
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M4 6.5a4 4 0 118 0c0 2.5 1 3.8 1.5 4.5H2.5C3 10.3 4 9 4 6.5z"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinejoin="round"
+                />
+                <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+              {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              className="dash-avatar-btn"
+              onClick={onSignOut}
+              title="Sign out to Auth"
+            >
+              <span className="dash-avatar-circle">{facilityName.slice(0, 2).toUpperCase()}</span>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT */}
+      <main className="dash-container dash-main">
+        {/* 2. GREETING & STATUS HEADER */}
+        <section className="dash-greeting-row">
+          <div>
+            <h1 className="dash-greeting-title">Good morning, {facilityName}!</h1>
+            {jurisdiction && <p className="dash-greeting-jurisdiction">{jurisdiction}</p>}
+            <div className="dash-greeting-sub-row">
+              <p className="dash-greeting-sub">
+                Here is your facility stock and early-warning overview for today.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className={`dash-offline-btn ${isOffline ? "" : "is-synced"}`}
+            onClick={() => setIsOffline((v) => !v)}
+            aria-pressed={isOffline}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              {isOffline ? (
+                <>
+                  <path d="M2 5.5a9 9 0 0112 0M4.5 8.5a5.5 5.5 0 017 0M8 12.5h.01" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  <path d="M2 2l12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                </>
+              ) : (
+                <path d="M3 8.5l3.2 3.2L13 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              )}
+            </svg>
+            <span>{isOffline ? "Offline Mode (0 queued)" : "Synced"}</span>
+          </button>
+        </section>
+
+        {activeTab === "dashboard" && (
+          <>
+            {/* 3. TOP KPI STRIP (5 CARDS ACROSS) */}
+            <section className="dash-kpi-grid" aria-label="Facility KPIs">
+              {/* Featured Olive Card */}
+              <div className="dash-kpi-featured">
+                <div className="dash-kpi-featured-left">
+                  <span className="dash-kpi-eyebrow">TODAY</span>
+                  <div className="dash-kpi-hero-num">{totalItems}</div>
+                  <div className="dash-kpi-hero-label">Tracer Items</div>
+                  <button
+                    type="button"
+                    className="dash-kpi-cta"
+                    onClick={() => setActiveTab("inventory")}
+                  >
+                    View Inventory &rarr;
+                  </button>
+                </div>
+
+                <svg width="108" height="86" viewBox="0 0 110 90" fill="none" aria-hidden="true">
+                  <rect x="14" y="10" width="46" height="64" rx="8" fill="#5A6C56" stroke="rgba(255,255,255,0.22)" />
+                  <circle cx="28" cy="24" r="5" fill="#DCE4D8" />
+                  <circle cx="46" cy="24" r="5" fill="#DCE4D8" />
+                  <circle cx="28" cy="40" r="5" fill="#DCE4D8" />
+                  <circle cx="46" cy="40" r="5" fill="#DCE4D8" />
+                  <circle cx="28" cy="56" r="5" fill="#DCE4D8" />
+                  <circle cx="46" cy="56" r="5" fill="#DCE4D8" />
+                  <rect x="48" y="34" width="50" height="44" rx="7" fill="#F5F4EF" />
+                  <rect x="55" y="42" width="24" height="6" rx="2" fill="#2C3A2B" />
+                  <rect x="55" y="53" width="34" height="4" rx="2" fill="#BCCCB6" />
+                  <rect x="55" y="61" width="26" height="4" rx="2" fill="#BCCCB6" />
+                </svg>
+              </div>
+
+              {/* Card 2: Critical Risk */}
+              <div className="dash-kpi-card">
+                <div className="dash-kpi-card-top">
+                  <span className="dash-kpi-icon is-red" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M8 2.2L14 13H2L8 2.2z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+                      <path d="M8 6v3.2M8 11.2v.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  <span className="dash-kpi-title">Critical Risk (&lt;14d)</span>
+                </div>
+                <div className="dash-kpi-bottom">
+                  <div>
+                    <div className="dash-kpi-val">{criticalCount}</div>
+                    <span className="dash-kpi-trend is-red">&#8599; Meds</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Days of Stock */}
+              <div className="dash-kpi-card">
+                <div className="dash-kpi-card-top">
+                  <span className="dash-kpi-icon is-amber" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <rect x="2.5" y="3.5" width="11" height="10" rx="2" stroke="currentColor" strokeWidth="1.3" />
+                      <path d="M5.5 2v2.5M10.5 2v2.5M2.5 6.5h11" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  <span className="dash-kpi-title">Days of Stock</span>
+                </div>
+                <div className="dash-kpi-bottom">
+                  <div>
+                    <div className="dash-kpi-val">
+                      {avgDays}<span className="dash-kpi-unit">Days avg</span>
+                    </div>
+                    <span className="dash-kpi-trend is-amber">
+                      {totalItems === 0 ? "No logs yet" : criticalCount > 0 ? "⚠ Action needed" : "✓ On track"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Pending Transfers */}
+              <div className="dash-kpi-card">
+                <div className="dash-kpi-card-top">
+                  <span className="dash-kpi-icon is-sage" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <rect x="2" y="3.5" width="12" height="9" rx="2" stroke="currentColor" strokeWidth="1.3" />
+                      <path d="M2.5 4.5L8 9l5.5-4.5" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <span className="dash-kpi-title">Pending Transfers</span>
+                </div>
+                <div className="dash-kpi-bottom">
+                  <div>
+                    <div className="dash-kpi-val">{pendingTransfersCount}</div>
+                    <span className="dash-kpi-trend is-sage">&#8599; Inbox</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 5: Estimated Waste */}
+              <div className="dash-kpi-card">
+                <div className="dash-kpi-card-top">
+                  <span className="dash-kpi-icon is-sage" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M13 4.5C9.5 4.5 6 6.5 4.5 11.5c3.5 0 7-2 8.5-7z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                      <path d="M4.5 11.5L3 13.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                    </svg>
+                  </span>
+                  <span className="dash-kpi-title">Estimated Waste</span>
+                </div>
+                <div className="dash-kpi-bottom">
+                  <div>
+                    <div className="dash-kpi-val">
+                      0.0<span className="dash-kpi-unit">kg</span>
+                    </div>
+                    <span className="dash-kpi-trend is-sage">Logged</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 4. MAIN ANALYTICAL & ALERT GRID (3-COLUMN ROW) */}
+            <section className="dash-mid-grid">
+              {/* Left: Critical & Watch Alert List */}
+              <div className="dash-panel">
+                <div className="dash-panel-head">
+                  <h2 className="dash-panel-title">Critical &amp; Watch Alert List</h2>
+                  {alerts.length > 0 && (
+                    <button
+                      type="button"
+                      className="dash-pill-btn"
+                      onClick={() => setShowAllAlerts((v) => !v)}
+                    >
+                      {showAllAlerts ? "Show top" : "View all"}
+                    </button>
+                  )}
+                </div>
+
+                {filteredAlerts.length === 0 ? (
+                  <div style={{ padding: "24px 8px", textAlign: "center", color: "#6b7268", fontSize: "0.84rem" }}>
+                    <p style={{ margin: "0 0 12px" }}>No tracer medicines logged yet for {facilityName}.</p>
+                    <button
+                      type="button"
+                      className="btn-dark-pill"
+                      onClick={() => setShowCountModal(true)}
+                    >
+                      + Log Weekly Count
+                    </button>
+                  </div>
+                ) : (
+                  <div className="dash-alert-list">
+                    {filteredAlerts.map((alert) => (
+                      <button
+                        key={alert.id}
+                        type="button"
+                        className="dash-alert-row"
+                        onClick={() => setSelectedAlert(alert)}
+                      >
+                        <span className="dash-alert-time">{alert.time}</span>
+                        <span className={`dash-alert-dot ${alert.status}`} aria-hidden="true" />
+                        <span className="dash-alert-med-icon" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                            <rect x="4" y="2" width="8" height="12" rx="4" stroke="currentColor" strokeWidth="1.3" />
+                            <path d="M4 8h8" stroke="currentColor" strokeWidth="1.3" />
+                          </svg>
+                        </span>
+                        <span className="dash-alert-info">
+                          <span className="dash-alert-name">{alert.drugName}</span>
+                          <span className="dash-alert-qty">{alert.quantityLabel}</span>
+                        </span>
+                        <span className="dash-alert-status-col">
+                          <span className={`dash-status-pill ${alert.status}`}>
+                            <span aria-hidden="true">
+                              {alert.status === "critical" ? "!" : alert.status === "watch" ? "•" : "✓"}
+                            </span>
+                            {alert.status === "critical" ? "Critical" : alert.status === "watch" ? "Watch" : "Healthy"}
+                          </span>
+                          <span className="dash-alert-context">
+                            {alert.daysRemaining}d left · Lead {alert.leadTimeDays}d
+                          </span>
+                        </span>
+                        <span className="dash-more-dots" aria-hidden="true">&#8942;</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Center: Inventory Health Bar Chart */}
+              <div className="dash-panel">
+                <div className="dash-panel-head">
+                  <h2 className="dash-panel-title">Inventory Health</h2>
+                  <select
+                    className="dash-select-pill"
+                    aria-label="Select time range"
+                    value={range}
+                    onChange={(e) => setRange(e.target.value as RangeKey)}
+                  >
+                    <option value="This week">This week</option>
+                    <option value="Last 30 days">Last 30 days</option>
+                    <option value="This quarter">This quarter</option>
+                  </select>
+                </div>
+
+                <div className="dash-chart-wrap">
+                  <div className="dash-bars-area">
+                    <div className="dash-y-axis" aria-hidden="true">
+                      <span>40</span>
+                      <span>30</span>
+                      <span>20</span>
+                      <span>10</span>
+                      <span>0</span>
+                    </div>
+                    {bars.map((bar) => {
+                      const heightPct = Math.round((bar.packs / 42) * 100);
+                      return (
+                        <div
+                          key={bar.label}
+                          className="dash-bar-col"
+                          onMouseEnter={() => setHoveredBar(bar.label)}
+                          onMouseLeave={() => setHoveredBar(null)}
+                        >
+                          {hoveredBar === bar.label && (
+                            <span className="dash-bar-tooltip">
+                              {bar.packs}d avg · {bar.healthyPct}% OK
+                            </span>
+                          )}
+                          <div
+                            className={`dash-bar ${bar.tone}`}
+                            style={{ height: `${heightPct}%` }}
+                            role="img"
+                            aria-label={`${bar.label}: ${bar.packs} days stock`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="dash-x-labels">
+                    <span />
+                    {bars.map((b) => (
+                      <span key={b.label}>{b.label}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Stock Status Tracker Donut */}
+              <div className="dash-panel">
+                <div className="dash-panel-head">
+                  <h2 className="dash-panel-title">Stock Status Tracker</h2>
+                </div>
+
+                <div className="dash-donut-wrap">
+                  <div className="dash-donut-svg-box">
+                    <svg width="136" height="136" viewBox="0 0 136 136" aria-label="Stock Availability">
+                      <circle cx="68" cy="68" r="52" fill="none" stroke="#EFECE3" strokeWidth="18" />
+                      {healthyArc > 0 && (
+                        <circle
+                          cx="68"
+                          cy="68"
+                          r="52"
+                          fill="none"
+                          stroke="#7C907A"
+                          strokeWidth="18"
+                          strokeDasharray={`${healthyArc} ${C}`}
+                          transform="rotate(-90 68 68)"
+                        />
+                      )}
+                      {watchArc > 0 && (
+                        <circle
+                          cx="68"
+                          cy="68"
+                          r="52"
+                          fill="none"
+                          stroke="#D97706"
+                          strokeWidth="18"
+                          strokeDasharray={`${watchArc} ${C}`}
+                          strokeDashoffset={-healthyArc}
+                          transform="rotate(-90 68 68)"
+                        />
+                      )}
+                      {criticalArc > 0 && (
+                        <circle
+                          cx="68"
+                          cy="68"
+                          r="52"
+                          fill="none"
+                          stroke="#DC2626"
+                          strokeWidth="18"
+                          strokeDasharray={`${criticalArc} ${C}`}
+                          strokeDashoffset={-(healthyArc + watchArc)}
+                          transform="rotate(-90 68 68)"
+                        />
+                      )}
+                    </svg>
+                    <div className="dash-donut-center">
+                      <span className="dash-donut-pct">{healthyPct}%</span>
+                      <span className="dash-donut-sub">Healthy</span>
+                    </div>
+                  </div>
+
+                  <div className="dash-legend">
+                    <div className="dash-legend-row">
+                      <span className="dash-legend-left">
+                        <span className="dash-legend-dot" style={{ background: "#7C907A" }} />
+                        Healthy (OK)
+                      </span>
+                      <span className="dash-legend-count">{healthyCount}</span>
+                    </div>
+                    <div className="dash-legend-row">
+                      <span className="dash-legend-left">
+                        <span className="dash-legend-dot" style={{ background: "#D97706" }} />
+                        Watch (Amber)
+                      </span>
+                      <span className="dash-legend-count">{watchCount}</span>
+                    </div>
+                    <div className="dash-legend-row">
+                      <span className="dash-legend-left">
+                        <span className="dash-legend-dot" style={{ background: "#DC2626" }} />
+                        Critical
+                      </span>
+                      <span className="dash-legend-count">{criticalCount}</span>
+                    </div>
+                    <div className="dash-legend-row">
+                      <span className="dash-legend-left">
+                        <span className="dash-legend-dot" style={{ background: "#6B7280" }} />
+                        Unknown
+                      </span>
+                      <span className="dash-legend-count">0</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 5. BOTTOM ROW: RECENT ACTIVITY & QUICK ACTIONS */}
+            <section className="dash-bottom-grid">
+              <div className="dash-panel">
+                <div className="dash-panel-head">
+                  <h2 className="dash-panel-title">Recent activity</h2>
+                </div>
+                {activities.length === 0 ? (
+                  <p style={{ margin: "12px 0", fontSize: "0.82rem", color: "#6b7268" }}>
+                    No activity recorded yet.
+                  </p>
+                ) : (
+                  <div className="dash-activity-timeline">
+                    {activities.map((act) => (
+                      <div className="dash-activity-item" key={act.id}>
+                        <span className="dash-activity-icon" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                            <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.3" />
+                            <path d="M8 5v3.2l2 1.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                          </svg>
+                        </span>
+                        <span className="dash-activity-title">{act.title}</span>
+                        <span className="dash-activity-time">{act.timeAgo}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="dash-panel">
+                <div className="dash-panel-head">
+                  <h2 className="dash-panel-title">Quick actions</h2>
+                </div>
+                <div className="dash-actions-grid">
+                  <button
+                    type="button"
+                    className="dash-action-tile"
+                    onClick={() => setShowCountModal(true)}
+                  >
+                    <span className="dash-action-icon" aria-hidden="true">+</span>
+                    <span>Log Weekly Count</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-action-tile"
+                    onClick={() => setQuickModal("incoming")}
+                  >
+                    <span className="dash-action-icon" aria-hidden="true">&#8627;</span>
+                    <span>Incoming Transfer Note</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-action-tile"
+                    onClick={() => setQuickModal("surplus")}
+                  >
+                    <span className="dash-action-icon" aria-hidden="true">&#8644;</span>
+                    <span>Redistribute Surplus</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-action-tile"
+                    onClick={() => setActiveTab("suppliers")}
+                  >
+                    <span className="dash-action-icon" aria-hidden="true">&#8599;</span>
+                    <span>Contact Supplier</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === "inventory" && (
+          <section className="dash-table-card">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Facility Inventory Logs</h2>
+              <button
+                type="button"
+                className="btn-dark-pill"
+                onClick={() => setShowCountModal(true)}
+              >
+                + Log Weekly Count
+              </button>
+            </div>
+            {alerts.length === 0 ? (
+              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                No inventory counts logged yet. Click <strong>+ Log Weekly Count</strong> to record your first medicine stock.
+              </p>
+            ) : (
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Category</th>
+                    <th>Stock On Hand</th>
+                    <th>Days Remaining</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAlerts.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.drugName}</strong></td>
+                      <td>{item.category}</td>
+                      <td>{item.currentPacks} packs</td>
+                      <td>{item.daysRemaining} days</td>
+                      <td>
+                        <span className={`dash-status-pill ${item.status}`}>
+                          {item.status === "critical" ? "Critical" : item.status === "watch" ? "Watch" : "Healthy"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
+
+        {activeTab === "transfers" && (
+          <section className="dash-table-card">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Peer-Clinic Transfer &amp; Supplier Reorders</h2>
+              <button
+                type="button"
+                className="btn-dark-pill"
+                onClick={() => {
+                  void fetchSupplierCatalog();
+                  setShowReorderModal(true);
+                }}
+              >
+                + Request Medicine
+              </button>
+            </div>
+            {transfers.length === 0 ? (
+              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                No peer-clinic transfer requests in your inbox.
+              </p>
+            ) : (
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Source Facility</th>
+                    <th>Distance</th>
+                    <th>Quantity</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transfers.map((tr) => (
+                    <tr key={tr.id}>
+                      <td><strong>{tr.drugName}</strong></td>
+                      <td>{tr.fromClinic}</td>
+                      <td>{tr.distanceKm} km</td>
+                      <td>{tr.packs} packs</td>
+                      <td>
+                        {tr.status === "Pending" ? (
+                          <button
+                            type="button"
+                            className="dash-pill-btn"
+                            onClick={() => handleApproveTransfer(tr.id)}
+                          >
+                            Approve Transfer
+                          </button>
+                        ) : (
+                          <span className="dash-status-pill healthy">Approved</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
+
+        {activeTab === "suppliers" && (
+          <section className="dash-table-card">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Linked Supply Hubs &amp; Depots</h2>
+            </div>
+            {configuredHub ? (
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Supply Hub</th>
+                    <th>Jurisdiction</th>
+                    <th>Road Travel Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>{configuredHub}</strong></td>
+                    <td>{jurisdiction || "Registered hub"}</td>
+                    <td>{session?.roleConfig?.hubTravelMins ? `${session.roleConfig.hubTravelMins} mins` : "—"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            ) : (
+              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                No supply hub linked yet.
+              </p>
+            )}
+          </section>
+        )}
+      </main>
+
+      {/* FOOTER */}
+      <footer className="dash-footer-note">
+        In partnership with sub-county &amp; LGA health authorities.
+      </footer>
+
+      {/* ALERT DETAIL DRAWER */}
+      {selectedAlert && (
+        <div
+          className="dash-drawer-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedAlert(null);
+          }}
+        >
+          <aside className="dash-drawer" role="dialog" aria-modal="true" aria-label="Alert details">
+            <div className="dash-panel-head">
+              <span className={`dash-status-pill ${selectedAlert.status}`}>
+                {selectedAlert.status === "critical" ? "! Critical" : selectedAlert.status === "watch" ? "• Watch" : "✓ Healthy"}
+              </span>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => setSelectedAlert(null)}
+              >
+                Close
+              </button>
+            </div>
+            <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{selectedAlert.drugName}</h2>
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "#5a6156", lineHeight: 1.5 }}>
+              {selectedAlert.reason}
+            </p>
+            <div className="dash-table-card" style={{ padding: "14px 16px" }}>
+              <div className="dash-legend-row">
+                <span>Current Stock</span>
+                <strong className="dash-legend-count">{selectedAlert.currentPacks} packs</strong>
+              </div>
+              <div className="dash-legend-row">
+                <span>Daily Consumption</span>
+                <strong className="dash-legend-count">{selectedAlert.dailyBurn} / day</strong>
+              </div>
+              <div className="dash-legend-row">
+                <span>Days Remaining</span>
+                <strong className="dash-legend-count">{selectedAlert.daysRemaining} days</strong>
+              </div>
+              <div className="dash-legend-row">
+                <span>Nearest Supply Hub</span>
+                <strong className="dash-legend-count">{selectedAlert.peerMatch}</strong>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-dark-pill"
+              onClick={() => handleRequestAlertTransfer(selectedAlert)}
+            >
+              Request Peer-Clinic Transfer
+            </button>
+          </aside>
+        </div>
+      )}
+
+      {/* LOG WEEKLY COUNT MODAL */}
+      {showCountModal && (
+        <div
+          className="dash-modal-center"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowCountModal(false);
+              setTypoSuggestion(null);
+            }
+          }}
+        >
+          <div className="dash-modal-card" role="dialog" aria-modal="true" aria-label="Log Weekly Count">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Log Weekly Stock Count</h2>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => {
+                  setShowCountModal(false);
+                  setTypoSuggestion(null);
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => handleCountSubmit(e)}
+              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Select Medicine (from Supplier Catalog)
+                </span>
+                <button
+                  type="button"
+                  className="dash-pill-btn"
+                  onClick={() => {
+                    void fetchSupplierCatalog();
+                  }}
+                >
+                  {catalogLoading ? "Refreshing..." : "Refresh List"}
+                </button>
+              </div>
+
+              {supplierCatalog.length === 0 ? (
+                <div
+                  style={{
+                    padding: "12px",
+                    borderRadius: "10px",
+                    background: "#F7F6F2",
+                    border: "1px solid #E5E4DF",
+                    fontSize: "0.78rem",
+                    color: "#5a6156",
+                  }}
+                >
+                  No medicines have been keyed in by a Medical Supplier yet. Ask your supplier to add commodities in their Depot Catalog, then click <strong>Refresh List</strong>.
+                </div>
+              ) : (
+                <select
+                  className="auth-input auth-select"
+                  required
+                  value={selectedCatalogId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSelectedCatalogId(id);
+                    const found = supplierCatalog.find((c) => String(c.id) === id);
+                    if (found) {
+                      setCountDrug(found.name);
+                      setCountCategory(found.category);
+                    }
+                    setTypoSuggestion(null);
+                  }}
+                >
+                  {supplierCatalog.map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                      {item.name} ({item.category}) — {item.supplier_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                Packs Counted Today
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  className="auth-input"
+                  style={{ marginTop: "6px" }}
+                  placeholder="e.g. 120"
+                  value={countInput}
+                  onChange={(e) => {
+                    setCountInput(e.target.value);
+                    setTypoSuggestion(null);
+                  }}
+                />
+              </label>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Daily Usage (packs/day)
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    className="auth-input"
+                    style={{ marginTop: "6px" }}
+                    value={dailyBurnInput}
+                    onChange={(e) => setDailyBurnInput(e.target.value)}
+                  />
+                </label>
+                <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Resupply Lead Time (days)
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    className="auth-input"
+                    style={{ marginTop: "6px" }}
+                    value={leadTimeInput}
+                    onChange={(e) => setLeadTimeInput(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              {typoSuggestion !== null && (
+                <div className="dash-typo-box" role="alert">
+                  <span>
+                    <strong>10x Typo Check:</strong> Did you mean <strong>{typoSuggestion}</strong> packs?
+                  </span>
+                  <div className="dash-typo-actions">
+                    <button
+                      type="button"
+                      className="btn-dark-pill"
+                      onClick={(e) => handleCountSubmit(e, typoSuggestion)}
+                    >
+                      Use {typoSuggestion}
+                    </button>
+                    <button
+                      type="button"
+                      className="dash-pill-btn"
+                      onClick={(e) => handleCountSubmit(e, Number(countInput))}
+                    >
+                      Keep {countInput}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn-dark-pill"
+                disabled={supplierCatalog.length === 0}
+              >
+                Save Count
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* REQUEST MEDICINE FROM SUPPLIER MODAL */}
+      {showReorderModal && (
+        <div
+          className="dash-modal-center"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowReorderModal(false);
+          }}
+        >
+          <div className="dash-modal-card" role="dialog" aria-modal="true" aria-label="Request Medicine">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Request Medicine from Supplier</h2>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => setShowReorderModal(false)}
+              >
+                Close
+              </button>
+            </div>
+            {supplierCatalog.length === 0 ? (
+              <p style={{ margin: 0, fontSize: "0.82rem", color: "#5a6156" }}>
+                No commodities available in supplier catalogs yet.
+              </p>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  void handleReorderSubmit(e);
+                }}
+                style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+              >
+                <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Choose Medicine Wanted
+                  <select
+                    className="auth-input auth-select"
+                    style={{ marginTop: "6px" }}
+                    value={reorderCatalogId || String(supplierCatalog[0].id)}
+                    onChange={(e) => setReorderCatalogId(e.target.value)}
+                  >
+                    {supplierCatalog.map((item) => (
+                      <option key={item.id} value={String(item.id)}>
+                        {item.name} — {item.depot_stock} {item.unit} avail ({item.supplier_name})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ fontSize: "0.75rem", fontWeight: 600 }}>
+                  Quantity Requested
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    className="auth-input"
+                    style={{ marginTop: "6px" }}
+                    value={reorderQty}
+                    onChange={(e) => setReorderQty(e.target.value)}
+                  />
+                </label>
+                <button type="submit" className="btn-dark-pill">
+                  Submit Reorder Request
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* INCOMING / SURPLUS QUICK MODAL */}
+      {quickModal && (
+        <div
+          className="dash-modal-center"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQuickModal(null);
+          }}
+        >
+          <div className="dash-modal-card" role="dialog" aria-modal="true">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">
+                {quickModal === "incoming"
+                  ? "Incoming Transfer Note"
+                  : "Redistribute Surplus Stock"}
+              </h2>
+              <button
+                type="button"
+                className="dash-pill-btn"
+                onClick={() => setQuickModal(null)}
+              >
+                Close
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!quickNote.trim()) return;
+                setActivities((prev) => [
+                  {
+                    id: `act-${Date.now()}`,
+                    title:
+                      quickModal === "incoming"
+                        ? "Incoming transfer logged"
+                        : "Surplus shared with peer",
+                    timeAgo: "Just now",
+                    kind: "transfer",
+                  },
+                  ...prev.slice(0, 3),
+                ]);
+                setQuickNote("");
+                setQuickModal(null);
+              }}
+              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+            >
+              <input
+                type="text"
+                required
+                className="auth-input"
+                placeholder={
+                  quickModal === "incoming"
+                    ? "Enter incoming transfer details..."
+                    : "Enter surplus stock details..."
+                }
+                value={quickNote}
+                onChange={(e) => setQuickNote(e.target.value)}
+              />
+              <button type="submit" className="btn-dark-pill">
+                Confirm &amp; Log
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
