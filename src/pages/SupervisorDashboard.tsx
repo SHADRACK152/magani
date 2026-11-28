@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useMaganiStore } from "../data/sharedStore";
-import type {
-  ClusterScope,
-  OversightQueueItem,
+import {
+  SCORECARD_ROWS,
+  type ClusterScope,
+  type OversightQueueItem,
 } from "../data/supervisorData";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -18,8 +19,8 @@ interface SupervisorDashboardProps {
 
 const STATUS_PRIORITY: Record<OversightQueueItem["status"], number> = {
   critical: 0,
-  watch: 1,
-  unknown: 2,
+  unknown: 1,
+  watch: 2,
   healthy: 3,
 };
 
@@ -48,22 +49,39 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
   // Build live oversight queue from shared transfers + clinic low-stock alerts
-  const queue: (OversightQueueItem & { sourceKind: "transfer" | "commodity"; clinicCode?: string })[] = useMemo(() => {
-    const fromTransfers = store.transfers.map((t) => ({
-      id: t.id,
-      sourceKind: "transfer" as const,
-      cluster: t.cluster,
-      facility: t.receivingClinic,
-      clinicCode: t.receivingClinicCode,
-      commodity: t.commodity,
-      dsrLabel: `${t.dsrDays}d DSR`,
-      travelLabel: t.travelLabel,
-      status: t.status,
-      donorClinic: t.donorClinic,
-      donorPostTransferBuffer: t.donorPostTransferBuffer,
-      expiryCheck: t.expiryCheck,
-      transferUnits: t.transferUnits,
-    }));
+  const queue: (OversightQueueItem & {
+    sourceKind: "transfer" | "commodity";
+    clinicCode?: string;
+    reason: string;
+    donorSafetyOk: boolean;
+  })[] = useMemo(() => {
+    const fromTransfers = store.transfers.map((t) => {
+      const donorSafe = !t.donorPostTransferBuffer.toLowerCase().includes("critical");
+      return {
+        id: t.id,
+        sourceKind: "transfer" as const,
+        cluster: t.cluster,
+        facility: t.receivingClinic,
+        clinicCode: t.receivingClinicCode,
+        commodity: t.commodity,
+        dsrLabel: `${t.dsrDays}d DSR`,
+        travelLabel: t.travelLabel,
+        status: t.status,
+        donorClinic: t.donorClinic,
+        donorPostTransferBuffer: t.donorPostTransferBuffer,
+        expiryCheck: t.expiryCheck,
+        transferUnits: t.transferUnits,
+        donorSafetyOk: donorSafe,
+        reason:
+          t.status === "unknown"
+            ? "Unconfirmed count or missed weekly log — classified as Unknown (not Healthy)."
+            : t.status === "critical"
+              ? `${t.dsrDays}d DSR is below resupply lead time; peer transfer proposed from ${t.donorClinic}.`
+              : t.status === "watch"
+                ? `${t.dsrDays}d DSR is approaching early-warning threshold.`
+                : "Transfer approved and dispatch scheduled.",
+      };
+    });
 
     const fromCommodities = store.commodities
       .filter((c) => {
@@ -81,13 +99,22 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         facility: c.facilityName,
         clinicCode: c.facilityOrgCode,
         commodity: c.drugName,
-        dsrLabel: `${c.daysRemaining}d DSR`,
+        dsrLabel: c.status === "unknown" ? "Unknown DSR" : `${c.daysRemaining}d DSR`,
         travelLabel: c.peerMatch || "Transfer ready",
         status: c.status,
         donorClinic: c.peerMatch.split("(")[0].trim() || "Nearest Hub",
-        donorPostTransferBuffer: "22 days remaining after transfer",
+        donorPostTransferBuffer: "22 days remaining after transfer (Above 14d safety floor)",
         expiryCheck: "Verified",
         transferUnits: `${Math.max(20, c.dailyBurn * c.leadTimeDays)} packs`,
+        donorSafetyOk: true,
+        reason:
+          c.status === "unknown"
+            ? "Flagged for supervisor review (possible 10x typo or mismatch) — never treated as Healthy."
+            : c.status === "critical"
+              ? `${c.daysRemaining}d DSR is shorter than ${c.leadTimeDays}d delivery lead time (P14=${Math.round((c.pStockout14 ?? 0.7) * 100)}%).`
+              : c.status === "watch"
+                ? `${c.daysRemaining}d DSR is within 21-day watch window (P21=${Math.round((c.pStockout21 ?? 0.4) * 100)}%).`
+                : `${c.daysRemaining}d DSR is above safe buffer.`,
       }));
 
     return [...fromTransfers, ...fromCommodities];
@@ -723,53 +750,95 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         )}
 
         {activeTab === "transfers" && (
-          <section className="dash-table-card">
-            <div className="dash-panel-head">
-              <h2 className="dash-panel-title">Peer-Clinic Transfer Approvals</h2>
-            </div>
-            {sortedQueue.length === 0 ? (
-              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
-                No peer-clinic transfers awaiting approval.
-              </p>
-            ) : (
-              <table className="dash-table">
-                <thead>
-                  <tr>
-                    <th>Facility</th>
-                    <th>Commodity</th>
-                    <th>DSR</th>
-                    <th>Donor &amp; Travel</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedQueue.map((item) => (
-                    <tr key={item.id}>
-                      <td><strong>{item.facility}</strong></td>
-                      <td>{item.commodity}</td>
-                      <td>{item.dsrLabel}</td>
-                      <td>{item.travelLabel}</td>
-                      <td>
-                        <span className={`dash-status-pill ${item.status}`}>
-                          {item.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="dash-pill-btn"
-                          onClick={() => setSelectedItem(item)}
-                        >
-                          Review &rarr;
-                        </button>
-                      </td>
+          <>
+            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Peer-Clinic Transfer Approvals</h2>
+              </div>
+              {sortedQueue.length === 0 ? (
+                <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No peer-clinic transfers awaiting approval.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Facility</th>
+                      <th>Commodity</th>
+                      <th>DSR</th>
+                      <th>Plain-Language Reason</th>
+                      <th>Status</th>
+                      <th>Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
+                  </thead>
+                  <tbody>
+                    {sortedQueue.map((item) => (
+                      <tr key={item.id}>
+                        <td><strong>{item.facility}</strong></td>
+                        <td>{item.commodity}</td>
+                        <td>{item.dsrLabel}</td>
+                        <td style={{ fontSize: "0.78rem", color: "#5a6156", maxWidth: "260px" }}>
+                          {item.reason}
+                        </td>
+                        <td>
+                          <span className={`dash-status-pill ${item.status}`}>
+                            {item.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="dash-pill-btn"
+                            onClick={() => setSelectedItem(item)}
+                          >
+                            Review &rarr;
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+
+            <section className="dash-table-card">
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Supplier Reorder Escalations ({store.supplierOrders.length})</h2>
+              </div>
+              {store.supplierOrders.length === 0 ? (
+                <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>
+                  No supplier reorder escalations queued yet.
+                </p>
+              ) : (
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>Facility</th>
+                      <th>Commodity</th>
+                      <th>Requested</th>
+                      <th>Dispatch Window</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {store.supplierOrders.map((ord) => (
+                      <tr key={ord.id}>
+                        <td><strong>{ord.facility}</strong></td>
+                        <td>{ord.commodity}</td>
+                        <td>{ord.requestedUnits} {ord.unitLabel}</td>
+                        <td>{ord.dispatchWindow}</td>
+                        <td>
+                          <span className={`dash-status-pill ${ord.dispatched ? "healthy" : ord.status}`}>
+                            {ord.dispatched ? "✓ Dispatched" : ord.status === "critical" ? "! Urgent" : "• Queued"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          </>
         )}
 
         {activeTab === "quality" && (
@@ -835,35 +904,74 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         )}
 
         {activeTab === "scorecard" && (
-          <section className="dash-table-card">
-            <div className="dash-panel-head">
-              <h2 className="dash-panel-title">
-                Regional Scorecard {session?.roleConfig?.scorecardRegion ? `(${session.roleConfig.scorecardRegion})` : ""}
-              </h2>
-            </div>
-            <table className="dash-table">
-              <thead>
-                <tr>
-                  <th>Region</th>
-                  <th>Supervised Facilities</th>
-                  <th>Tracer Availability</th>
-                  <th>Band</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>{jurisdiction || supervisorName}</strong></td>
-                  <td>{totalSupervised}</td>
-                  <td>{availabilityPct}%</td>
-                  <td>
-                    <span className={`dash-status-pill ${totalReporting === 0 ? "unknown" : availabilityPct >= 80 ? "healthy" : "watch"}`}>
-                      {totalReporting === 0 ? "Unknown" : availabilityPct >= 80 ? "Healthy" : "Watch"}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </section>
+          <>
+            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">
+                  Facility Oversight Summary {session?.roleConfig?.scorecardRegion ? `(${session.roleConfig.scorecardRegion})` : ""}
+                </h2>
+                <span className="dash-status-pill watch">Live / Simulated Facility Data</span>
+              </div>
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Jurisdiction</th>
+                    <th>Supervised Facilities</th>
+                    <th>Tracer Availability</th>
+                    <th>Band</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>{jurisdiction || supervisorName}</strong></td>
+                    <td>{totalSupervised}</td>
+                    <td>{availabilityPct}%</td>
+                    <td>
+                      <span className={`dash-status-pill ${totalReporting === 0 ? "unknown" : availabilityPct >= 80 ? "healthy" : "watch"}`}>
+                        {totalReporting === 0 ? "Unknown" : availabilityPct >= 80 ? "Healthy" : "Watch"}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section className="dash-table-card">
+              <div className="dash-panel-head">
+                <h2 className="dash-panel-title">Regional Strain &amp; Capacity Benchmark</h2>
+                <span className="dash-status-pill unknown">Synthetic Case Study Data</span>
+              </div>
+              <table className="dash-table">
+                <thead>
+                  <tr>
+                    <th>Region / Corridor</th>
+                    <th>Corridors</th>
+                    <th>Availability</th>
+                    <th>Waste / Strain</th>
+                    <th>Priority</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SCORECARD_ROWS.map((row) => (
+                    <tr key={row.region}>
+                      <td><strong>{row.region}</strong></td>
+                      <td>{row.corridors}</td>
+                      <td>{row.availabilityPct}%</td>
+                      <td>{row.strainKgBed}</td>
+                      <td>
+                        <span className={`dash-status-pill ${row.priority}`}>
+                          {row.priority === "critical" ? "! Critical" : row.priority === "watch" ? "• Watch" : "✓ Healthy"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p style={{ margin: "12px 0 0", fontSize: "0.74rem", color: "#6b7268" }}>
+                Synthetic Case Study Data (macro strain &amp; waste benchmark) — not real-world national evidence.
+              </p>
+            </section>
+          </>
         )}
       </main>
 
@@ -905,6 +1013,9 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <p style={{ margin: 0, fontSize: "0.84rem", color: "#5a6156" }}>
               {selectedItem.commodity} &middot; {selectedItem.dsrLabel}
             </p>
+            <p style={{ margin: "4px 0 0", fontSize: "0.8rem", color: "#2C3A2B", background: "#F7F6F2", padding: "8px 10px", borderRadius: "8px", border: "1px solid #E5E4DF" }}>
+              {selectedItem.reason}
+            </p>
 
             <div className="dash-table-card" style={{ padding: "14px 16px" }}>
               <div className="dash-legend-row">
@@ -913,7 +1024,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               </div>
               <div className="dash-legend-row">
                 <span>Donor Post-Transfer Buffer</span>
-                <strong className="dash-legend-count">{selectedItem.donorPostTransferBuffer}</strong>
+                <strong className="dash-legend-count" style={{ color: selectedItem.donorSafetyOk ? "#16A34A" : "#DC2626" }}>
+                  {selectedItem.donorSafetyOk ? "✓ " : "⚠ "}
+                  {selectedItem.donorPostTransferBuffer}
+                </strong>
               </div>
               <div className="dash-legend-row">
                 <span>Expiry &amp; Cold-Chain Check</span>
@@ -937,22 +1051,37 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     : "Approve Transfer"}
                 </button>
                 {selectedItem.status !== "unknown" && (
-                  <button
-                    type="button"
-                    className="dash-pill-btn"
-                    onClick={() => {
-                      void store.escalateToSupplier({
-                        facilityOrgCode: selectedItem.clinicCode ?? "",
-                        facilityName: selectedItem.facility,
-                        commodity: selectedItem.commodity,
-                        requestedUnits: parseInt(selectedItem.transferUnits, 10) || 40,
-                        facilityDsr: parseInt(selectedItem.dsrLabel, 10) || 5,
-                      });
-                      setSelectedItem(null);
-                    }}
-                  >
-                    Escalate to Medical Supplier
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="dash-pill-btn"
+                      onClick={() => {
+                        void store.escalateToSupplier({
+                          facilityOrgCode: selectedItem.clinicCode ?? "",
+                          facilityName: selectedItem.facility,
+                          commodity: selectedItem.commodity,
+                          requestedUnits: parseInt(selectedItem.transferUnits, 10) || 40,
+                          facilityDsr: parseInt(selectedItem.dsrLabel, 10) || 5,
+                        });
+                        setSelectedItem(null);
+                      }}
+                    >
+                      Escalate to Medical Supplier
+                    </button>
+                    {selectedItem.sourceKind === "transfer" && (
+                      <button
+                        type="button"
+                        className="dash-pill-btn"
+                        style={{ color: "#DC2626" }}
+                        onClick={() => {
+                          void store.declinePeerTransfer(selectedItem.id, "Donor buffer / fairness guard");
+                          setSelectedItem(null);
+                        }}
+                      >
+                        Decline Transfer
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -1005,14 +1134,25 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                   </div>
                   <p style={{ margin: 0, fontSize: "0.76rem", color: "#5a6156" }}>{an.detail}</p>
                   {an.status === "Pending" && (
-                    <div style={{ display: "flex", gap: "8px" }}>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                       <button
                         type="button"
                         className="dash-pill-btn"
                         onClick={() => handleAnomalyAction(an.id, "Confirmed")}
                       >
-                        Confirm
+                        Confirm Value
                       </button>
+                      {an.suggestedPacks !== undefined && (
+                        <button
+                          type="button"
+                          className="btn-dark-pill"
+                          onClick={() =>
+                            handleAnomalyAction(an.id, "Confirmed", an.suggestedPacks)
+                          }
+                        >
+                          Apply Correction ({an.suggestedPacks})
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="dash-pill-btn"

@@ -260,6 +260,7 @@ interface MaganiContextValue extends SharedStateSnapshot {
     status: "critical" | "watch";
   }) => Promise<void>;
   approvePeerTransfer: (id: string) => Promise<void>;
+  declinePeerTransfer: (id: string, reason?: string) => Promise<void>;
   createSupplierReorder: (input: {
     facilityOrgCode: string;
     facilityName: string;
@@ -1125,6 +1126,35 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
+  const declinePeerTransfer = useCallback(async (id: string, reason = "Declined by supervisor") => {
+    setState((prev) => {
+      const target = prev.transfers.find((t) => t.id === id);
+      if (!target) return prev;
+      return {
+        ...prev,
+        transfers: prev.transfers.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                travelLabel: `Declined · ${reason}`,
+                approvalStatus: "Pending",
+              }
+            : t
+        ),
+        activities: [
+          {
+            id: `oa-${Date.now()}`,
+            role: "supervisor",
+            title: `Transfer declined (${target.receivingClinic.split(" ")[0]} · ${reason})`,
+            timeAgo: "Just now",
+            kind: "transfer",
+          },
+          ...prev.activities.slice(0, 29),
+        ],
+      };
+    });
+  }, []);
+
   const createSupplierReorder = useCallback(
     async (input: {
       facilityOrgCode: string;
@@ -1379,6 +1409,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         escalateToSupplier,
         requestPeerTransfer,
         approvePeerTransfer,
+        declinePeerTransfer,
         createSupplierReorder,
         dispatchSupplierOrder,
         updateSupplierLeadTime,
