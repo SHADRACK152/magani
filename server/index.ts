@@ -20,6 +20,15 @@ dotenv.config();
 
 const app = express();
 
+// Strip the '/api' prefix that Vercel adds when invoking this function
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    // Remove the prefix so Express routes defined with '/api/...' match
+    req.url = req.path.replace(/^\/api/, '') || '/';
+  }
+  next();
+});
+
 
 const PORT = Number(process.env.API_PORT || 3001);
 
