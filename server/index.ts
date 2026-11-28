@@ -119,10 +119,9 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/auth/login", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const { identifier, pin, orgType } = req.body as {
+    const { identifier, pin } = req.body as {
       identifier?: string;
       pin?: string;
-      orgType?: string;
     };
 
     if (!identifier?.trim() || !pin?.trim()) {
