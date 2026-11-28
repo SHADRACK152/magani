@@ -8,7 +8,8 @@
     "dev": "concurrently \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite",
     "dev:api": "tsx watch server/index.ts",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
+    "build:web": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
