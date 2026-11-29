@@ -281,7 +281,7 @@ export async function interpretSearchIntent(query: string): Promise<{ intent: Se
       /stock|available|availability|quantity|shortage|need|request|demand/.test(lower) ? "stock" :
       /medicine|drug|tablet|capsule|injection|glove|syringe|oxygen|bandage|supply|supplies/.test(lower) ? "medicine" : "general";
     const stop = new Set(["find","show","search","for","with","where","can","i","get","me","the","a","an","is","are","available","supplier","suppliers","clinic","clinics","facility","facilities","please","need","looking"]);
-    const terms = clean.toLowerCase().replace(/[^a-z0-9\\s-]/g, " ").split(/\\s+/).filter((word) => word.length > 1 && !stop.has(word)).slice(0, 8);
+    const terms = clean.toLowerCase().replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter((word) => word.length > 1 && !stop.has(word)).slice(0, 8);
     return { target, terms, explanation: target === "supplier" ? "Looking for suppliers and products matching your request." : target === "facility" ? "Looking for relevant healthcare facilities." : target === "stock" ? "Checking reported stock and supply demand." : "Searching medicine and supply records related to your request." };
   };
   try {
