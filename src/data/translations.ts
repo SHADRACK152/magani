@@ -95,7 +95,7 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
       headlineLine1: "14 days can be the difference between",
       headlineLine2: "treatment and a crisis.",
       paragraph:
-        "Magani transforms messy daily dispensing logs into predictive 14-day early-warning alerts, preventing preventable drug stockouts and keeping patients in local care.",
+        "Magani combines predictive medicine stock alerts, facility capacity reporting and nearby-clinic coordination to help teams act before shortages and service pressure interrupt care.",
       cta: "View Interactive Demo",
     },
     product: {
@@ -103,7 +103,7 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
       tryWebApp: "Try Web App",
       viewTitle: "14-Day View:",
       viewDesc:
-        "Predictive alerts and automatic data sync let you manage shortages before they happen, with simple zero-data SMS backends for offline clinics.",
+        "Predictive stock alerts, bed and ICU occupancy, staffing, waiting-time reports and automatic data sync help facilities coordinate resources before care is disrupted.",
       seeHow: "See How",
     },
     evidence: {
@@ -175,7 +175,7 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
       headlineLine1: "Siku 14 zinaweza kutofautisha kati ya",
       headlineLine2: "matibabu na janga.",
       paragraph:
-        "Magani hubadilisha rekodi za kila siku za utoaji dawa kuwa arifa za mapema za siku 14, kuzuia upungufu wa dawa unaoweza kuepukika.",
+        "Magani huunganisha tahadhari za mapema za upatikanaji wa dawa, taarifa za uwezo wa vituo na uratibu wa kliniki zilizo karibu ili huduma ziendelee bila kukatizwa.",
       cta: "Tazama Onyesho",
     },
     product: {
@@ -255,7 +255,7 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
       headlineLine1: "Kwanaki 14 na iya zama bambanci tsakanin",
       headlineLine2: "magani da matsala.",
       paragraph:
-        "Magani yana mayar da bayanan rabon magunguna na yau da kullum zuwa gargaɗin kwanaki 14 kafin ƙarewa, don kare marasa lafiya.",
+        "Magani na haɗa hasashen ƙarancin magunguna, rahoton ƙarfin cibiyoyin lafiya da haɗin gwiwar asibitocin kusa domin rage katsewar kulawa.",
       cta: "Duba Gwaji",
     },
     product: {
