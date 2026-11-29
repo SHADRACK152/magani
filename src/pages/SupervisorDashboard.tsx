@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { GlobalSearch } from "../components/GlobalSearch";
 import { CapacityMonitoringModule } from "../components/CapacityMonitoringModule";
+import { HealthcareForecastingModule } from "../components/HealthcareForecastingModule";
 import { useMaganiStore } from "../data/sharedStore";
 import {
   computeMacroScorecard,
@@ -18,7 +19,7 @@ import {
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
 
-type SupervisorTab = "dashboard" | "capacity" | "transfers" | "quality" | "scorecard";
+type SupervisorTab = "dashboard" | "capacity" | "forecasting" | "transfers" | "quality" | "scorecard";
 type TrendRange = "This quarter" | "Phase 1 (Baseline)" | "Phase 2 (Redistribution)";
 
 interface SupervisorDashboardProps {
@@ -350,6 +351,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 [
                   { id: "dashboard", label: "Dashboard" },
                   { id: "capacity", label: "Capacity Monitoring" },
+                  { id: "forecasting", label: "Resource Forecasting" },
                   { id: "transfers", label: "Transfers" },
                   { id: "quality", label: "Data Quality" },
                   { id: "scorecard", label: "Scorecard" },
@@ -846,6 +848,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         )}
 
         {activeTab === "capacity" && <CapacityMonitoringModule session={session} />}
+        {activeTab === "forecasting" && <HealthcareForecastingModule session={session} />}
 
         {activeTab === "transfers" && (
           <>
