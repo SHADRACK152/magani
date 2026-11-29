@@ -135,6 +135,27 @@ searchRouter.post("/", async (req, res) => {
         });
       }
 
+      const reorderRequests = await sql`
+        SELECT r.id, r.facility_name, r.commodity, r.requested_units, r.unit_label,
+               r.status, r.facility_org_code, o.county_state, o.sub_county_lga
+        FROM facility_reorders r
+        INNER JOIN organizations o ON o.org_code = r.facility_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+          AND (r.commodity ILIKE ${pattern} OR r.facility_name ILIKE ${pattern})
+        ORDER BY r.created_at DESC
+        LIMIT 10
+      `;
+      for (const row of reorderRequests) {
+        results.push({
+          type: "stock",
+          title: row.commodity,
+          subtitle: `${row.facility_name} · ${row.sub_county_lga || row.county_state || "Facility"}`,
+          detail: `${Number(row.requested_units)} ${row.unit_label} requested · ${row.facility_org_code} · Request #${row.id}`,
+          status: String(row.status || "open request"),
+        });
+      }
+
       const facilityRows = await sql`
         SELECT o.org_code, o.name, o.county_state, o.sub_county_lga,
                COUNT(s.id)::int AS matching_stock_records
