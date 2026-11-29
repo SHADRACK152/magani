@@ -247,9 +247,25 @@ async function initializeSchemaAndSeed(): Promise<void> {
       electricity_kwh NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (electricity_kwh >= 0),
       water_litres NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (water_litres >= 0),
       clinical_waste_kg NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (clinical_waste_kg >= 0),
+      patient_visits INTEGER NOT NULL DEFAULT 0 CHECK (patient_visits >= 0),
+      report_source TEXT NOT NULL DEFAULT 'manual',
+      source_stock_count_id BIGINT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       CHECK (period_end >= period_start)
     )
+  `;
+  await sql`
+    ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS patient_visits INTEGER NOT NULL DEFAULT 0
+  `;
+  await sql`
+    ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS report_source TEXT NOT NULL DEFAULT 'manual'
+  `;
+  await sql`
+    ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS source_stock_count_id BIGINT
+  `;
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS facility_resource_reports_expiry_source_uidx
+    ON facility_resource_reports (source_stock_count_id) WHERE source_stock_count_id IS NOT NULL
   `;
   await sql`
     CREATE INDEX IF NOT EXISTS facility_resource_reports_org_period_idx
@@ -304,4 +320,34 @@ async function initializeSchemaAndSeed(): Promise<void> {
     }
   }
 
+}
+
+
+/**
+ * Moves expired usable stock into a durable resource-wastage event.
+ * The unique source-stock index makes repeated page loads idempotent.
+ */
+export async function recordExpiredStockAsWastage(): Promise<void> {
+  await sql`
+    WITH expired AS (
+      UPDATE clinic_stock_counts
+      SET expired_packs = expired_packs + current_packs,
+          current_packs = 0,
+          days_remaining = 0,
+          status = 'expired',
+          updated_at = NOW()
+      WHERE expiry_date IS NOT NULL
+        AND expiry_date <= CURRENT_DATE
+        AND current_packs > 0
+      RETURNING id, facility_org_code, drug_name, current_packs AS moved_quantity, expiry_date
+    )
+    INSERT INTO facility_resource_reports (
+      facility_org_code, period_start, period_end, medicine_name,
+      waste_quantity, waste_reason, report_source, source_stock_count_id
+    )
+    SELECT facility_org_code, expiry_date, expiry_date, drug_name,
+      moved_quantity, 'Expired medicine', 'automatic_expiry', id
+    FROM expired
+    ON CONFLICT (source_stock_count_id) WHERE source_stock_count_id IS NOT NULL DO NOTHING
+  `;
 }
