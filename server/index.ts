@@ -125,12 +125,11 @@ ensureSchemaAndSeed().catch((err) => {
 });
 
 // Daily medicine summary endpoint
-app.get("/api/medicine-summary", async (_req, res) => {
+app.get("/api/medicine-summary", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
-    const org = authOrg(_req);
     const rows = await sql`
       SELECT CURRENT_DATE AS summary_date, s.drug_name, SUM(s.current_packs)::int AS total_quantity
       FROM clinic_stock_counts s
@@ -636,12 +635,11 @@ app.get("/api/medicine-summary", async (_req, res) => {
   }
 });
 
-app.get("/api/radar", async (_req, res) => {
+app.get("/api/radar", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
-    const org = authOrg(_req);
     const rows = await sql`
       SELECT r.id, r.drug_name, r.clinic_name, r.days_left, r.status, r.suggested_peer, r.transfer_requested
       FROM stock_radar_items r
@@ -1646,7 +1644,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
 });
 
 // ─── SUPPLIER DIRECTORY & CLINIC CONTRACTS ──────────────────
-app.get("/api/suppliers", async (_req, res) => {
+app.get("/api/suppliers", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
@@ -1924,7 +1922,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
 });
 
 // ─── ANOMALIES & PEER TRANSFERS (SHARED OVERSIGHT) ───────────
-app.get("/api/anomalies", async (_req, res) => {
+app.get("/api/anomalies", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
@@ -2223,7 +2221,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
   }
 });
 
-app.get("/api/transfers", async (_req, res) => {
+app.get("/api/transfers", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
