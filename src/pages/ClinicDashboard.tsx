@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { PatientContinuityModule } from "../components/PatientContinuityModule";
+import { CapacityMonitoringModule } from "../components/CapacityMonitoringModule";
 import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
 
-type DashTab = "dashboard" | "inventory" | "patient-continuity" | "transfers" | "suppliers";
+type DashTab = "dashboard" | "inventory" | "patient-continuity" | "capacity" | "transfers" | "suppliers";
 type RangeKey = "This week" | "Last 30 days" | "This quarter";
 
 const CATEGORIES = ["Antimal.", "Antibio.", "Maternal", "IV Fluids", "Supplies", "Diabetes"] as const;
@@ -457,6 +458,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                   { id: "dashboard", label: "Dashboard" },
                   { id: "inventory", label: "Inventory Logs" },
                   { id: "patient-continuity", label: "Patient Continuity" },
+                  { id: "capacity", label: "Capacity Monitoring" },
                   { id: "transfers", label: "Transfer Request" },
                   { id: "suppliers", label: "Suppliers" },
                 ] as { id: DashTab; label: string }[]
@@ -1001,6 +1003,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         )}
 
         {activeTab === "patient-continuity" && <PatientContinuityModule facilityName={facilityName} />}
+        {activeTab === "capacity" && <CapacityMonitoringModule session={session} />}
 
         {activeTab === "inventory" && (
           <section className="dash-table-card">
