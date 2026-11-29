@@ -40,7 +40,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
   const [activeTab, setActiveTab] = useState<DashTab>("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
-  const [isOffline, setIsOffline] = useState(session?.roleConfig?.offlinePref === "pwa");
+  const [isOffline, setIsOffline] = useState(false);
   const [range, setRange] = useState<RangeKey>("This week");
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
@@ -115,6 +115,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const [smsNote, setSmsNote] = useState("");
   const [smsParsing, setSmsParsing] = useState(false);
   const [smsSource, setSmsSource] = useState<string>("");
+  const [smsParseError, setSmsParseError] = useState("");
   const [smsDrafts, setSmsDrafts] = useState<
     { commodityName: string; suggestedQty: number; confidence: string; notes: string }[]
   >([]);
@@ -125,22 +126,12 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     setSmsParsing(true);
     setSmsDrafts([]);
     setSmsSource("");
+    setSmsParseError("");
 
-    // Deterministic offline / structured check first
-    if (/^STK\b/i.test(clean) || isOffline) {
-      const nums = [...clean.matchAll(/\b(\d+)\b/g)].map((m) => Number(m[1]));
-      const fallbackQty = nums[0] ?? 0;
-      setSmsDrafts([
-        {
-          commodityName: countDrug || supplierCatalog[0]?.name || "Artemether-Lumefantrine 20/120mg",
-          suggestedQty: fallbackQty,
-          confidence: /^STK\b/i.test(clean) ? "high" : "medium",
-          notes: isOffline
-            ? "Parsed offline deterministically — please confirm before saving."
-            : "Parsed deterministically from STK code.",
-        },
-      ]);
-      setSmsSource(isOffline ? "offline-deterministic" : "deterministic");
+    // PWA is a reporting preference, not proof that the device is offline.
+    // AI parsing must use the server; never guess a medicine from the first catalogue item.
+    if (isOffline || !navigator.onLine) {
+      setSmsParseError("AI medicine recognition needs an internet connection. Switch the dashboard to Synced, then parse again. You can still select the medicine and enter the count manually while offline.");
       setSmsParsing(false);
       return;
     }
@@ -155,19 +146,27 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           catalogNames: supplierCatalog.map((c) => c.name),
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          ok?: boolean;
-          source?: string;
-          drafts?: { commodityName: string; suggestedQty: number; confidence: string; notes: string }[];
-        };
-        if (data.ok && data.drafts) {
-          setSmsDrafts(data.drafts);
-          setSmsSource(data.source ?? "groq");
-        }
+      const data = (await res.json()) as {
+        ok?: boolean;
+        source?: string;
+        error?: string;
+        drafts?: { commodityName: string; suggestedQty: number; confidence: string; notes: string }[];
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "The medicine note could not be parsed.");
       }
-    } catch {
-      // ignore error
+      const drafts = Array.isArray(data.drafts) ? data.drafts : [];
+      setSmsDrafts(drafts);
+      setSmsSource(data.source ?? "unknown");
+      if (drafts.length === 0) {
+        setSmsParseError(
+          data.source === "fallback"
+            ? "AI parsing is unavailable right now. Check the Groq API configuration and try again. No medicine was guessed."
+            : "I could not confidently match a medicine and quantity from that note to this supplier catalogue. Please rewrite the note or select the medicine manually."
+        );
+      }
+    } catch (err) {
+      setSmsParseError(err instanceof Error ? err.message : "Could not reach the medicine AI service.");
     } finally {
       setSmsParsing(false);
     }
@@ -1395,6 +1394,9 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                     {smsParsing ? "Parsing..." : "Parse Draft"}
                   </button>
                 </div>
+                {smsParseError && (
+                  <div role="alert" style={{ fontSize: "0.72rem", color: "#9A3D32" }}>{smsParseError}</div>
+                )}
                 {smsDrafts.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     <span style={{ fontSize: "0.7rem", color: "#5a6156", fontWeight: 600 }}>
@@ -1423,16 +1425,18 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                           type="button"
                           className="btn-dark-pill"
                           onClick={() => {
-                            const match = supplierCatalog.find((c) =>
-                              c.name.toLowerCase().includes(d.commodityName.toLowerCase().split(" ")[0])
+                            const normalize = (value: string) =>
+                              value.toLowerCase().replace(/[^a-z0-9]/g, "");
+                            const match = supplierCatalog.find(
+                              (c) => normalize(c.name) === normalize(d.commodityName)
                             );
-                            if (match) {
-                              setSelectedCatalogId(String(match.id));
-                              setCountDrug(match.name);
-                              setCountCategory(match.category);
-                            } else {
-                              setCountDrug(d.commodityName);
+                            if (!match) {
+                              setSmsParseError("This medicine is not an exact match in your supplier catalogue. Select it manually instead.");
+                              return;
                             }
+                            setSelectedCatalogId(String(match.id));
+                            setCountDrug(match.name);
+                            setCountCategory(match.category);
                             setCountInput(String(d.suggestedQty));
                             setCountChannel("sms");
                             setTypoSuggestion(null);
