@@ -201,6 +201,23 @@ async function initializeSchemaAndSeed(): Promise<void> {
       UNIQUE (facility_org_code, drug_name)
     )
   `;
+  
+  await sql`
+    CREATE TABLE IF NOT EXISTS patient_service_continuity (
+      id BIGSERIAL PRIMARY KEY,
+      clinic_org_code TEXT NOT NULL,
+      medicine_name TEXT NOT NULL,
+      service_outcome TEXT NOT NULL CHECK (service_outcome IN ('served', 'referred', 'delayed')),
+      destination_org_code TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS patient_service_continuity_clinic_created_idx
+    ON patient_service_continuity (clinic_org_code, created_at DESC)
+  `;
+
 
   // --- Seed real supplier accounts (non-demo) ---
   const supplierInfos = [
