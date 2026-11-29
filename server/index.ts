@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import dotenv from "dotenv";
 import { patientContinuityRouter } from "./patientContinuity.js";
 import { capacityRouter } from "./capacity.js";
+import { resourceEfficiencyRouter } from "./resourceEfficiency.js";
 import { searchRouter } from "./search.js";
 import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db.js";
 import {
@@ -123,6 +124,7 @@ app.use("/api", (req, res, next) => {
 
 app.use("/api/patient-continuity", patientContinuityRouter);
 app.use("/api/capacity", capacityRouter);
+app.use("/api/resource-efficiency", resourceEfficiencyRouter);
 app.use("/api/search", searchRouter);
 
 
