@@ -57,27 +57,9 @@ export function parseDeterministicSms(text: string): SmsDraftItem[] | null {
   return drafts.length > 0 ? drafts : null;
 }
 
-/** Deterministic fallback for free-text notes when offline or Groq unavailable */
-export function parseFallbackFreeText(text: string): SmsDraftItem[] {
-  const nums = [...text.matchAll(/\b(\d+)\b/g)].map((m) => Number(m[1]));
-  const qty = nums[0] ?? 0;
-  const lower = text.toLowerCase();
-  let commodityName = "Artemether-Lumefantrine 20/120mg";
-  if (lower.includes("oxytocin") || lower.includes("oxy")) commodityName = "Oxytocin 10IU";
-  else if (lower.includes("amox")) commodityName = "Amoxicillin DT 250mg";
-  else if (lower.includes("rdt")) commodityName = "Malaria RDT Kits";
-  else if (lower.includes("ors")) commodityName = "ORS Sachets";
-  else if (lower.includes("cef")) commodityName = "Ceftriaxone 1g Injection";
-  else if (lower.includes("zinc")) commodityName = "Zinc Sulfate 20mg";
-
-  return [
-    {
-      commodityName,
-      suggestedQty: qty,
-      confidence: nums.length > 0 ? "medium" : "low",
-      notes: "Extracted via offline/deterministic fallback rule. Please verify before saving.",
-    },
-  ];
+/** Free-text fallback intentionally returns no guesses when AI is unavailable. */
+export function parseFallbackFreeText(_text: string): SmsDraftItem[] {
+  return [];
 }
 
 async function callGroqChat(
@@ -128,16 +110,25 @@ export async function handleParseSms(
   text: string,
   catalogNames: string[] = []
 ): Promise<ParseSmsResult> {
+  const allowedCatalog = catalogNames
+    .map((name) => String(name).trim())
+    .filter(Boolean)
+    .slice(0, 100);
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
   const det = parseDeterministicSms(text);
-  if (det) {
-    return { ok: true, source: "deterministic", drafts: det, rawText: text };
+  if (det && allowedCatalog.length > 0) {
+    const safeDet = det.flatMap((item) => {
+      const canonicalName = allowedCatalog.find(
+        (name) => normalize(name) === normalize(item.commodityName)
+      );
+      return canonicalName ? [{ ...item, commodityName: canonicalName }] : [];
+    });
+    if (safeDet.length > 0) {
+      return { ok: true, source: "deterministic", drafts: safeDet, rawText: text };
+    }
   }
 
   try {
-    const allowedCatalog = catalogNames
-      .map((name) => String(name).trim())
-      .filter(Boolean)
-      .slice(0, 100);
     const sysPrompt = [
       "You are Magani's medicine stock-count extraction assistant for frontline clinics.",
       "Understand English, Kiswahili (Swahili), Hausa, mixed-language/code-switched messages, common spelling mistakes, abbreviations, and locally used medicine names.",
@@ -167,7 +158,6 @@ export async function handleParseSms(
     const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw) as {
       drafts?: Partial<SmsDraftItem>[];
     };
-    const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
     const safeDrafts: SmsDraftItem[] = (Array.isArray(parsed.drafts) ? parsed.drafts : [])
       .flatMap((item) => {
         if (typeof item.commodityName !== "string") return [];
