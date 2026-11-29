@@ -53,7 +53,6 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     () =>
       store.transfers.filter(
         (t) =>
-          !t.receivingClinicCode ||
           t.receivingClinicCode === orgId ||
           t.receivingClinic === facilityName
       ),
@@ -73,7 +72,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   const activities = useMemo(
     () =>
       store.activities
-        .filter((a) => a.role === "clinic" || a.role === "supervisor" || a.role === "supplier")
+        .filter((a) => a.role === "clinic")
         .slice(0, 6),
     [store.activities]
   );
