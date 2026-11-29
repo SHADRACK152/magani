@@ -2114,6 +2114,11 @@ app.patch("/api/anomalies/:id", async (req, res) => {
       UPDATE anomaly_flags
       SET status = ${status}
       WHERE id = ${id}
+        AND facility_org_code IN (
+          SELECT org_code FROM organizations
+          WHERE LOWER(country) = LOWER(${org.country || ""})
+            AND LOWER(county_state) = LOWER(${org.county_state || ""})
+        )
       RETURNING id, facility_org_code, facility_name, type, detail, commodity, status, created_at
     `;
     if (rows.length === 0) {
@@ -2434,6 +2439,7 @@ app.patch("/api/transfers/:id/approve", async (req, res) => {
       UPDATE peer_transfers
       SET status = 'healthy', travel_label = 'Approved · Dispatching'
       WHERE id = ${id}
+        AND cluster ILIKE ${"%" + (org.country === "nigeria" ? "Nigeria" : "Kenya") + "%"}
       RETURNING id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
                 transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
     `;
