@@ -998,7 +998,7 @@ app.get("/api/catalog", async (req, res) => {
     let rows;
     if (org.org_type === "supplier") {
       rows = await sql`
-        SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+        SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
         FROM supplier_catalog WHERE supplier_org_code = ${org.org_code}
         ORDER BY created_at DESC
       `;
@@ -1109,6 +1109,10 @@ app.post("/api/catalog", async (req, res) => {
       res.status(403).json({ ok: false, error: "You can only manage your own supplier catalogue." });
       return;
     }
+    if (!nearestExpiry?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(nearestExpiry.trim()) || Number.isNaN(Date.parse(nearestExpiry.trim())) || new Date(nearestExpiry.trim()+"T00:00:00Z").toISOString().slice(0,10)!==nearestExpiry.trim()) {
+      res.status(400).json({ ok: false, error: "A valid medicine expiry date is required (YYYY-MM-DD)." });
+      return;
+    }
     if (!sku?.trim() || !name?.trim() || !supplierOrgCode?.trim()) {
       res.status(400).json({ ok: false, error: "SKU, commodity name, and supplier ID are required." });
 
@@ -1133,7 +1137,7 @@ app.post("/api/catalog", async (req, res) => {
 
     const rows = await sql`
       INSERT INTO supplier_catalog (
-        sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+        sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
       )
       VALUES (
         ${sku.trim().toUpperCase()},
@@ -1142,11 +1146,12 @@ app.post("/api/catalog", async (req, res) => {
         ${Math.max(0, Number(depotStock) || 0)},
         ${unit.trim() || "packs"},
         ${nearestExpiry.trim()},
+        ${nearestExpiry.trim()}::date,
         'healthy',
         ${supplierOrgCode.trim()},
         ${(supplierName || "Medical Supplier").trim()}
       )
-      RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+      RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
     `;
     res.status(201).json({ ok: true, item: rows[0] });
 
@@ -1237,7 +1242,7 @@ app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
       UPDATE supplier_catalog
       SET expiry_risk = 'critical'
       WHERE id = ${id} AND supplier_org_code = ${org.org_code}
-      RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+      RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
     `;
     if (rows.length === 0) {
       res.status(404).json({ ok: false, error: "Catalog item not found." });
@@ -2569,8 +2574,15 @@ app.get("/api/stock-counts", async (req, res) => {
     const org = authOrg(req);
     let rows;
     if (org.org_type === "clinic") {
+      await sql`
+        UPDATE clinic_stock_counts
+        SET expired_packs = expired_packs + current_packs, current_packs = 0,
+            days_remaining = 0, status = 'expired', updated_at = NOW()
+        WHERE facility_org_code = ${org.org_code}
+          AND expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE AND current_packs > 0
+      `;
       rows = await sql`
-        SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
+        SELECT id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
                daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
         FROM clinic_stock_counts WHERE facility_org_code = ${org.org_code}
         ORDER BY updated_at DESC
@@ -2579,7 +2591,7 @@ app.get("/api/stock-counts", async (req, res) => {
       rows = [];
     } else {
       rows = await sql`
-        SELECT s.id, s.facility_org_code, s.facility_name, s.drug_name, s.category, s.current_packs,
+        SELECT s.id, s.facility_org_code, s.facility_name, s.drug_name, s.category, s.current_packs, s.expired_packs, s.expiry_date,
                s.daily_burn, s.days_remaining, s.lead_time_days, s.status, s.peer_match, s.supplier_org_code, s.updated_at
         FROM clinic_stock_counts s
         INNER JOIN organizations o ON o.org_code = s.facility_org_code
@@ -2705,18 +2717,22 @@ app.post("/api/stock-counts", async (req, res) => {
 
     const rows = await sql`
       INSERT INTO clinic_stock_counts (
-        facility_org_code, facility_name, drug_name, category, current_packs,
+        facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
         daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
       )
       VALUES (
         ${facilityOrgCode.trim()}, ${facilityName.trim()}, ${drugName.trim()}, ${category.trim()},
-        ${Math.max(0, Number(currentPacks) || 0)}, ${Math.max(1, Number(dailyBurn) || 1)},
+        ${Math.max(0, Number(currentPacks) || 0)}, 0,
+        (SELECT expiry_date FROM supplier_catalog WHERE supplier_org_code = ${supplierOrgCode.trim()} AND LOWER(name) = LOWER(${drugName.trim()}) ORDER BY created_at DESC LIMIT 1),
+        ${Math.max(1, Number(dailyBurn) || 1)},
         ${Math.max(0, Number(daysRemaining) || 0)}, ${Math.max(1, Number(leadTimeDays) || 10)},
         ${status}, ${peerMatch}, ${supplierOrgCode.trim()}, NOW()
       )
       ON CONFLICT (facility_org_code, drug_name) DO UPDATE
       SET category = EXCLUDED.category,
-          current_packs = EXCLUDED.current_packs,
+          current_packs = CASE WHEN EXCLUDED.expiry_date IS NOT NULL AND EXCLUDED.expiry_date <= CURRENT_DATE THEN 0 ELSE EXCLUDED.current_packs END,
+          expired_packs = clinic_stock_counts.expired_packs + CASE WHEN EXCLUDED.expiry_date IS NOT NULL AND EXCLUDED.expiry_date <= CURRENT_DATE THEN EXCLUDED.current_packs ELSE 0 END,
+          expiry_date = EXCLUDED.expiry_date,
           daily_burn = EXCLUDED.daily_burn,
           days_remaining = EXCLUDED.days_remaining,
           lead_time_days = EXCLUDED.lead_time_days,
@@ -2724,7 +2740,7 @@ app.post("/api/stock-counts", async (req, res) => {
           peer_match = EXCLUDED.peer_match,
           supplier_org_code = EXCLUDED.supplier_org_code,
           updated_at = NOW()
-      RETURNING id, facility_org_code, facility_name, drug_name, category, current_packs,
+      RETURNING id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
                 daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
     `;
     res.status(201).json({ ok: true, item: rows[0] });
