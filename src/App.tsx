@@ -92,6 +92,7 @@ export const App: React.FC = () => {
   };
 
   const handleSignOut = () => {
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     clearSession();
     setSession(null);
     navigate("auth");
