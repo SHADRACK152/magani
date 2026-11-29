@@ -1285,21 +1285,32 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/reorders", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const supplierOrgCode = typeof req.query.supplierOrgCode === "string"
-      ? req.query.supplierOrgCode.trim()
-      : "";
-    const rows = supplierOrgCode
-      ? await sql`
-          SELECT id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
-          FROM facility_reorders
-          WHERE supplier_org_code = ${supplierOrgCode} OR supplier_org_code = ''
-          ORDER BY created_at DESC
-        `
-      : await sql`
-          SELECT id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
-          FROM facility_reorders
-          ORDER BY created_at DESC
-        `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "supplier") {
+      rows = await sql`
+        SELECT id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
+        FROM facility_reorders
+        WHERE supplier_org_code = ${org.org_code}
+        ORDER BY created_at DESC
+      `;
+    } else if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
+        FROM facility_reorders
+        WHERE facility_org_code = ${org.org_code}
+        ORDER BY created_at DESC
+      `;
+    } else {
+      rows = await sql`
+        SELECT r.id, r.facility_org_code, r.facility_name, r.supplier_org_code, r.commodity, r.batch_id, r.requested_units, r.unit_label, r.facility_dsr, r.status, r.created_at
+        FROM facility_reorders r
+        INNER JOIN organizations o ON o.org_code = r.facility_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        ORDER BY r.created_at DESC
+      `;
+    }
     res.json({ ok: true, items: rows });
 
     // Daily medicine summary endpoint
@@ -1665,27 +1676,30 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/contracts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const clinicOrgCode = typeof req.query.clinicOrgCode === "string" ? req.query.clinicOrgCode.trim() : "";
-    const supplierOrgCode = typeof req.query.supplierOrgCode === "string" ? req.query.supplierOrgCode.trim() : "";
-    const rows = clinicOrgCode
-      ? await sql`
-          SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
-          FROM supplier_contracts
-          WHERE clinic_org_code = ${clinicOrgCode}
-          ORDER BY signed_at DESC
-        `
-      : supplierOrgCode
-        ? await sql`
-            SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
-            FROM supplier_contracts
-            WHERE supplier_org_code = ${supplierOrgCode}
-            ORDER BY signed_at DESC
-          `
-        : await sql`
-            SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
-            FROM supplier_contracts
-            ORDER BY signed_at DESC
-          `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+        FROM supplier_contracts WHERE clinic_org_code = ${org.org_code}
+        ORDER BY signed_at DESC
+      `;
+    } else if (org.org_type === "supplier") {
+      rows = await sql`
+        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+        FROM supplier_contracts WHERE supplier_org_code = ${org.org_code}
+        ORDER BY signed_at DESC
+      `;
+    } else {
+      rows = await sql`
+        SELECT sc.id, sc.clinic_org_code, sc.clinic_name, sc.supplier_org_code, sc.supplier_name, sc.signed_by, sc.status, sc.signed_at
+        FROM supplier_contracts sc
+        INNER JOIN organizations o ON o.org_code = sc.clinic_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        ORDER BY sc.signed_at DESC
+      `;
+    }
     res.json({ ok: true, contracts: rows });
 
     // Daily medicine summary endpoint
@@ -1844,11 +1858,26 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/anomalies", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const rows = await sql`
-      SELECT id, facility_org_code, facility_name, type, detail, commodity, status, created_at
-      FROM anomaly_flags
-      ORDER BY created_at DESC
-    `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT id, facility_org_code, facility_name, type, detail, commodity, status, created_at
+        FROM anomaly_flags WHERE facility_org_code = ${org.org_code}
+        ORDER BY created_at DESC
+      `;
+    } else if (org.org_type === "supplier") {
+      rows = [];
+    } else {
+      rows = await sql`
+        SELECT a.id, a.facility_org_code, a.facility_name, a.type, a.detail, a.commodity, a.status, a.created_at
+        FROM anomaly_flags a
+        INNER JOIN organizations o ON o.org_code = a.facility_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        ORDER BY a.created_at DESC
+      `;
+    }
     res.json({ ok: true, items: rows });
 
     // Daily medicine summary endpoint
@@ -2115,12 +2144,28 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/transfers", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const rows = await sql`
-      SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
-             transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
-      FROM peer_transfers
-      ORDER BY created_at DESC
-    `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+               transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
+        FROM peer_transfers
+        WHERE receiving_clinic_code = ${org.org_code} OR LOWER(donor_clinic) = LOWER(${org.name})
+        ORDER BY created_at DESC
+      `;
+    } else if (org.org_type === "supplier") {
+      rows = [];
+    } else {
+      const countryLabel = org.country === "nigeria" ? "Nigeria" : "Kenya";
+      rows = await sql`
+        SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
+               transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
+        FROM peer_transfers
+        WHERE cluster ILIKE ${"%" + countryLabel + "%"}
+        ORDER BY created_at DESC
+      `;
+    }
     res.json({ ok: true, items: rows });
 
     // Daily medicine summary endpoint
@@ -2413,23 +2458,28 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/stock-counts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const facilityOrgCode = typeof req.query.facilityOrgCode === "string"
-      ? req.query.facilityOrgCode.trim()
-      : "";
-    const rows = facilityOrgCode
-      ? await sql`
-          SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
-                 daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
-          FROM clinic_stock_counts
-          WHERE facility_org_code = ${facilityOrgCode}
-          ORDER BY updated_at DESC
-        `
-      : await sql`
-          SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
-                 daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
-          FROM clinic_stock_counts
-          ORDER BY updated_at DESC
-        `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT id, facility_org_code, facility_name, drug_name, category, current_packs,
+               daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+        FROM clinic_stock_counts WHERE facility_org_code = ${org.org_code}
+        ORDER BY updated_at DESC
+      `;
+    } else if (org.org_type === "supplier") {
+      rows = [];
+    } else {
+      rows = await sql`
+        SELECT s.id, s.facility_org_code, s.facility_name, s.drug_name, s.category, s.current_packs,
+               s.daily_burn, s.days_remaining, s.lead_time_days, s.status, s.peer_match, s.supplier_org_code, s.updated_at
+        FROM clinic_stock_counts s
+        INNER JOIN organizations o ON o.org_code = s.facility_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        ORDER BY s.updated_at DESC
+      `;
+    }
     res.json({ ok: true, items: rows });
 
     // Daily medicine summary endpoint
