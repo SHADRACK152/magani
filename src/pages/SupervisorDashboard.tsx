@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
+import { GlobalSearch } from "../components/GlobalSearch";
 import { CapacityMonitoringModule } from "../components/CapacityMonitoringModule";
 import { useMaganiStore } from "../data/sharedStore";
 import {
@@ -367,23 +368,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
 
           <div className="dash-nav-right">
-            <div className="dash-search-wrap">
-              <span className="dash-search-icon" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                  <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M11 11l3.2 3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
-              </span>
-              <input
-                type="search"
-                className="dash-search-input"
-                placeholder="Search facilities, sub-counties/LGAs, or commodities..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search facilities, sub-counties/LGAs, or commodities"
-              />
-            </div>
-
+            <GlobalSearch role="supervisor" orgCode={session?.orgId ?? ""} />
             <button
               type="button"
               className="dash-icon-btn"
