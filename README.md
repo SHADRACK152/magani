@@ -214,6 +214,28 @@ Schema is auto-applied from `server/db.ts` on first API start (uses `CREATE TABL
 
 ---
 
+## Healthcare Research Dataset
+
+Magani bundles five **synthetic case-study CSV tables** in `public/data/synthetic/`:
+
+| File | Purpose |
+|---|---|
+| `country.csv` | Country, WHO region, income group, healthcare model and population |
+| `date.csv` | Quarter/date dimension and pandemic phase (2018 Q1–2024 Q4) |
+| `health_system.csv` | Simulated regional health-system size and hospital counts |
+| `fact_health_performance.csv` | Beds per 1,000, ICU occupancy, emergency performance, waiting times, outcomes, disease indicators and health spending |
+| `workforce.csv` | Annual doctor/nurse density, vacancy, burnout and international recruitment |
+
+The five tables are parsed and joined by the analytical engine in `src/data/syntheticDataset.ts`. It produces macro-level comparisons, pandemic-phase summaries, workforce indicators and a Kenya/Nigeria regional planning bridge.
+
+**Where the dataset is used in the application:**
+- **Supervisor → Scorecard:** country/region comparison, hospital capacity indicators, ICU occupancy, waiting-time trends, workforce pressure, disease and spending summaries.
+- **Capacity Monitoring:** a clearly labelled synthetic regional reference table provides context beside live facility-submitted bed, ICU, staffing and waiting-time reports.
+- **Magani Copilot:** receives a read-only summary of the synthetic scorecard alongside the current application snapshot so it can answer planning questions with the source distinction intact.
+- **Offline/reload support:** the computed scorecard is cached in browser local storage; the bundled CSVs are reloaded when available, and supervisors can import all five CSVs as a fallback.
+
+The data is **simulated, not official national statistics or live hospital data**. It must not be used as a substitute for facility verification, clinical triage, or real-time bed availability. Live facility capacity is stored separately from the research benchmark.
+
 ## Data & Privacy
 
 > **No patient data is collected or stored at any point.**
