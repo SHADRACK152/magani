@@ -114,6 +114,16 @@ async function initializeSchemaAndSeed(): Promise<void> {
   // Daily medicine summary is shared by all suppliers; create it once, not
   // repeatedly from inside the supplier/catalog seed loops.
   await sql`
+    ALTER TABLE supplier_catalog ADD COLUMN IF NOT EXISTS expiry_date DATE
+  `;
+  await sql`
+    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expiry_date DATE
+  `;
+  await sql`
+    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expired_packs INTEGER NOT NULL DEFAULT 0
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS daily_medicine_summary (
       summary_date DATE NOT NULL,
       drug_name TEXT NOT NULL,
