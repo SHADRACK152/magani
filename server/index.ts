@@ -635,7 +635,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/radar", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const org = requireOrgType(req, res, "supervisor");
+    const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
     const rows = await sql`
       SELECT id, drug_name, clinic_name, days_left, status, suggested_peer, transfer_requested
@@ -703,7 +703,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/radar/:id/transfer", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const org = requireOrgType(req, res, "supervisor");
+    const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
     const { id } = req.params;
     const rows = await sql`
@@ -1187,7 +1187,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const org = requireOrgType(req, res, "supplier");
+    const org = requireOrgType(req, res, ["supplier"]);
     if (!org) return;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) {
