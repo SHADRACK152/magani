@@ -3,6 +3,7 @@ import { MaganiCopilotDrawer } from "../components/MaganiCopilotDrawer";
 import { GlobalSearch } from "../components/GlobalSearch";
 import { PatientContinuityModule } from "../components/PatientContinuityModule";
 import { CapacityMonitoringModule } from "../components/CapacityMonitoringModule";
+import { ResourceEfficiencyModule } from "../components/ResourceEfficiencyModule";
 import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -471,6 +472,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                   { id: "inventory", label: "Inventory Logs" },
                   { id: "patient-continuity", label: "Patient Continuity" },
                   { id: "capacity", label: "Capacity Monitoring" },
+                  { id: "efficiency", label: "Resource Efficiency" },
                   { id: "transfers", label: "Transfer Request" },
                   { id: "suppliers", label: "Suppliers" },
                 ] as { id: DashTab; label: string }[]
@@ -1000,6 +1002,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
         {activeTab === "patient-continuity" && <PatientContinuityModule facilityName={facilityName} />}
         {activeTab === "capacity" && <CapacityMonitoringModule session={session} />}
+        {activeTab === "efficiency" && <ResourceEfficiencyModule session={session} />}
 
         {activeTab === "inventory" && (
           <section className="dash-table-card">
