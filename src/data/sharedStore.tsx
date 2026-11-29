@@ -1,7 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ClusterScope } from "./supervisorData";
 
-const STORAGE_KEY = "magani-shared-state-v1";
+function getStorageKey(): string {
+  try {
+    const session = JSON.parse(localStorage.getItem("magani-session") || "null") as { orgId?: string } | null;
+    return `magani-shared-state-v1-${session?.orgId || "anonymous"}`;
+  } catch {
+    return "magani-shared-state-v1-anonymous";
+  }
+}
 
 export interface FacilityRecord {
   orgCode: string;
@@ -193,7 +200,7 @@ export function computeRiskTier(
 
 function loadSharedState(): SharedStateSnapshot {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey());
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SharedStateSnapshot>;
       return { ...emptySharedState(), ...parsed };
@@ -300,7 +307,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(getStorageKey(), JSON.stringify(state));
   }, [state]);
 
   const pushSharedActivity = useCallback(
@@ -1391,7 +1398,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const resetDemoData = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(getStorageKey());
     setState(emptySharedState());
   }, []);
 
