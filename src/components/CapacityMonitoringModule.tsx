@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { MaganiSession } from "../data/sessionStore";
+import { fetchBundledSyntheticDataset, loadCachedScorecard, SYNTHETIC_FOOTER_LABEL, type MacroScorecardAnalytics } from "../data/syntheticDataset";
 
 type CapacityReport = {
   facility_org_code: string;
@@ -48,6 +49,8 @@ export const CapacityMonitoringModule: React.FC<Props> = ({ session }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [benchmark, setBenchmark] = useState<MacroScorecardAnalytics | null>(() => loadCachedScorecard());
+  const [benchmarkLoading, setBenchmarkLoading] = useState(!loadCachedScorecard());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +77,15 @@ export const CapacityMonitoringModule: React.FC<Props> = ({ session }) => {
   }, [isSupervisor]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    fetchBundledSyntheticDataset()
+      .then(data => { if (active) setBenchmark(data); })
+      .catch(() => { if (active) setBenchmark(current => current ?? loadCachedScorecard()); })
+      .finally(() => { if (active) setBenchmarkLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const totals = useMemo(() => reports.reduce((a, r) => ({
     beds: a.beds + Number(r.total_beds), occupied: a.occupied + Number(r.occupied_beds),
@@ -166,6 +178,39 @@ export const CapacityMonitoringModule: React.FC<Props> = ({ session }) => {
             </table>
           </div>}
       </div>
+      <div style={card}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <h3 style={{ margin: 0, color: "#263326" }}>Regional healthcare planning reference</h3>
+            <p style={{ margin: "5px 0 0", color: "#687364", fontSize: 12 }}>
+              {benchmarkLoading ? "Loading bundled research dataset…" : benchmark ? `${benchmark.counts.countries} countries · ${benchmark.counts.systems} regions · historical series through 2024 Q4` : "Research reference unavailable offline"}
+            </p>
+          </div>
+          <span style={{ borderRadius: 999, background: "#f4eee0", color: "#795d28", padding: "6px 10px", fontSize: 11, fontWeight: 700 }}>SYNTHETIC BENCHMARK</span>
+        </div>
+        {benchmark && (() => {
+          const countryCode = session?.country === "kenya" ? "KEN" : session?.country === "nigeria" ? "NGA" : null;
+          const regions = benchmark.kenyaNigeriaRegions.filter(r => !countryCode || r.iso3 === countryCode);
+          return regions.length ? (
+            <div style={{ overflowX: "auto", marginTop: 12 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 650, fontSize: 12 }}>
+                <thead><tr>{["Country","Region","Beds / 1,000","ICU occupancy","Avg. stay","Staff vacancy","Burnout index"].map(h => <th key={h} style={{ textAlign: "left", padding: 9, borderBottom: "1px solid #e8e9e2", color: "#687364" }}>{h}</th>)}</tr></thead>
+                <tbody>{regions.map(r => <tr key={r.systemId}>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.iso3}</td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.systemName} <span style={{ color: "#7b8475" }}>({r.areaType})</span></td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.latestBedsPer1000}</td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.latestIcuPct}%</td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.latestAlosDays} days</td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.latestVacancyPct}%</td>
+                  <td style={{ padding: 9, borderBottom: "1px solid #eff0ea" }}>{r.latestBurnout}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          ) : <p style={{ color: "#687364", fontSize: 12 }}>No synthetic regional comparison is bundled for this country.</p>;
+        })()}
+        <p style={{ margin: "10px 0 0", color: "#7b8475", fontSize: 11 }}>{SYNTHETIC_FOOTER_LABEL} These indicators provide planning context only; they do not populate live facility capacity or determine patient referrals.</p>
+      </div>
+
       <p style={{ margin: 0, color: "#7b8475", fontSize: 11 }}>Capacity figures are facility-reported snapshots, not live bed-management feeds. Confirm availability with the receiving facility before referring a patient.</p>
     </section>
   );
