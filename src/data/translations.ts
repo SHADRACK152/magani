@@ -32,6 +32,7 @@ export interface PageTranslation {
   evidence: {
     statEyebrow: string;
     statCaption: string;
+    statDisclaimer: string;
     matchingTitle1: string;
     matchingTitle2: string;
     threshold1: string;
@@ -109,6 +110,7 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
     evidence: {
       statEyebrow: "Projected target",
       statCaption: "projected reduction target for essential medicine stockouts; to be validated against measured ward-pilot results.",
+    statDisclaimer: "Projection only — not a measured pilot result.",
       matchingTitle1: "Peer-Clinic",
       matchingTitle2: "Matching.",
       threshold1: "Critical stock threshold",
