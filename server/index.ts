@@ -1153,7 +1153,13 @@ app.post("/api/catalog", async (req, res) => {
       )
       RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
     `;
-    res.status(201).json({ ok: true, item: rows[0] });
+    await recordExpiredStockAsWastage();
+    const refreshed = await sql`
+      SELECT id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
+        daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
+      FROM clinic_stock_counts WHERE id = ${rows[0].id}
+    `;
+    res.status(201).json({ ok: true, item: refreshed[0] });
 
     // Daily medicine summary endpoint
     app.get("/api/medicine-summary", async (_req, res) => {
@@ -2724,8 +2730,7 @@ app.post("/api/stock-counts", async (req, res) => {
       )
       ON CONFLICT (facility_org_code, drug_name) DO UPDATE
       SET category = EXCLUDED.category,
-          current_packs = CASE WHEN EXCLUDED.expiry_date IS NOT NULL AND EXCLUDED.expiry_date <= CURRENT_DATE THEN 0 ELSE EXCLUDED.current_packs END,
-          expired_packs = clinic_stock_counts.expired_packs + CASE WHEN EXCLUDED.expiry_date IS NOT NULL AND EXCLUDED.expiry_date <= CURRENT_DATE THEN EXCLUDED.current_packs ELSE 0 END,
+          current_packs = clinic_stock_counts.current_packs + EXCLUDED.current_packs,
           expiry_date = EXCLUDED.expiry_date,
           daily_burn = EXCLUDED.daily_burn,
           days_remaining = EXCLUDED.days_remaining,
