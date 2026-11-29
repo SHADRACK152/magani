@@ -99,12 +99,12 @@ function requireOrgType(
 }
 
 const publicApiPaths = new Set([
-  "/api/health",
-  "/api/auth/login",
-  "/api/auth/register",
-  "/api/auth/reset-pin",
-  "/api/access-requests",
-  "/api/newsletter",
+  "/health",
+  "/auth/login",
+  "/auth/register",
+  "/auth/reset-pin",
+  "/access-requests",
+  "/newsletter",
 ]);
 
 app.use("/api", (req, res, next) => {
