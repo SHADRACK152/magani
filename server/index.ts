@@ -9,6 +9,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import dotenv from "dotenv";
 import { patientContinuityRouter } from "./patientContinuity.js";
+import { capacityRouter } from "./capacity.js";
 import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db.js";
 import {
   handleParseSms,
@@ -120,6 +121,7 @@ app.use("/api", (req, res, next) => {
 });
 
 app.use("/api/patient-continuity", patientContinuityRouter);
+app.use("/api/capacity", capacityRouter);
 
 
 // Ensure Neon schema + demo seed on startup
