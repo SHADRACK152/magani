@@ -107,8 +107,8 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
       seeHow: "See How",
     },
     evidence: {
-      statEyebrow: "Ward Pilot",
-      statCaption: "average reduction in essential medicine stockouts during ward pilot.",
+      statEyebrow: "Projected target",
+      statCaption: "projected reduction target for essential medicine stockouts; to be validated against measured ward-pilot results.",
       matchingTitle1: "Peer-Clinic",
       matchingTitle2: "Matching.",
       threshold1: "Critical stock threshold",
