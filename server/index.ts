@@ -1754,6 +1754,12 @@ app.get("/api/contracts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
+    await sql`
+      UPDATE clinic_stock_counts
+      SET expired_packs = expired_packs + current_packs, current_packs = 0,
+          days_remaining = 0, status = 'expired', updated_at = NOW()
+      WHERE expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE AND current_packs > 0
+    `;
     let rows;
     if (org.org_type === "clinic") {
       rows = await sql`
@@ -2574,13 +2580,6 @@ app.get("/api/stock-counts", async (req, res) => {
     const org = authOrg(req);
     let rows;
     if (org.org_type === "clinic") {
-      await sql`
-        UPDATE clinic_stock_counts
-        SET expired_packs = expired_packs + current_packs, current_packs = 0,
-            days_remaining = 0, status = 'expired', updated_at = NOW()
-        WHERE facility_org_code = ${org.org_code}
-          AND expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE AND current_packs > 0
-      `;
       rows = await sql`
         SELECT id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
                daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
