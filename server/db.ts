@@ -267,9 +267,10 @@ async function initializeSchemaAndSeed(): Promise<void> {
   await sql`
     ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS source_expiry_date DATE
   `;
+  // Retire the earlier single-column key once; keep the composite key stable across cold starts.
   await sql`DROP INDEX IF EXISTS facility_resource_reports_expiry_source_uidx`;
   await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS facility_resource_reports_expiry_source_uidx
+    CREATE UNIQUE INDEX IF NOT EXISTS facility_resource_reports_expiry_source_date_uidx
     ON facility_resource_reports (source_stock_count_id, source_expiry_date)
     WHERE source_stock_count_id IS NOT NULL AND source_expiry_date IS NOT NULL
   `;
