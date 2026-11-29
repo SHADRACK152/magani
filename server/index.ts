@@ -966,34 +966,34 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/catalog", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const supplierOrgCode = typeof req.query.supplierOrgCode === "string"
-      ? req.query.supplierOrgCode.trim()
-      : "";
-    const clinicOrgCode = typeof req.query.clinicOrgCode === "string"
-      ? req.query.clinicOrgCode.trim()
-      : "";
-    const rows = supplierOrgCode
-      ? await sql`
-          SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
-          FROM supplier_catalog
-          WHERE supplier_org_code = ${supplierOrgCode}
-          ORDER BY created_at DESC
-        `
-      : clinicOrgCode
-        ? await sql`
-            SELECT c.id, c.sku, c.name, c.category, c.depot_stock, c.unit, c.nearest_expiry, c.expiry_risk, c.supplier_org_code, c.supplier_name
-            FROM supplier_catalog c
-            INNER JOIN supplier_contracts sc
-              ON sc.supplier_org_code = c.supplier_org_code
-             AND sc.clinic_org_code = ${clinicOrgCode}
-             AND sc.status = 'Active'
-            ORDER BY c.name ASC, c.created_at DESC
-          `
-        : await sql`
-            SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
-            FROM supplier_catalog
-            ORDER BY name ASC, created_at DESC
-          `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "supplier") {
+      rows = await sql`
+        SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
+        FROM supplier_catalog WHERE supplier_org_code = ${org.org_code}
+        ORDER BY created_at DESC
+      `;
+    } else if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT c.id, c.sku, c.name, c.category, c.depot_stock, c.unit, c.nearest_expiry, c.expiry_risk, c.supplier_org_code, c.supplier_name
+        FROM supplier_catalog c
+        INNER JOIN supplier_contracts sc
+          ON sc.supplier_org_code = c.supplier_org_code
+         AND sc.clinic_org_code = ${org.org_code}
+         AND sc.status = 'Active'
+        ORDER BY c.name ASC, c.created_at DESC
+      `;
+    } else {
+      rows = await sql`
+        SELECT c.id, c.sku, c.name, c.category, c.depot_stock, c.unit, c.nearest_expiry, c.expiry_risk, c.supplier_org_code, c.supplier_name
+        FROM supplier_catalog c
+        INNER JOIN organizations o ON o.org_code = c.supplier_org_code
+        WHERE LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        ORDER BY c.name ASC, c.created_at DESC
+      `;
+    }
     res.json({ ok: true, items: rows });
 
     // Daily medicine summary endpoint
@@ -1605,16 +1605,35 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/suppliers", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const rows = await sql`
-      SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
-             o.contact_person, o.created_at,
-             COUNT(c.id)::int AS catalog_count
-      FROM organizations o
-      LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
-      WHERE o.org_type = 'supplier'
-      GROUP BY o.id
-      ORDER BY o.created_at DESC
-    `;
+    const org = authOrg(req);
+    let rows;
+    if (org.org_type === "supplier") {
+      rows = await sql`
+        SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
+               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
+        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        WHERE o.org_type = 'supplier' AND o.org_code = ${org.org_code}
+        GROUP BY o.id
+      `;
+    } else if (org.org_type === "clinic") {
+      rows = await sql`
+        SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
+               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
+        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        WHERE o.org_type = 'supplier'
+        GROUP BY o.id ORDER BY o.created_at DESC
+      `;
+    } else {
+      rows = await sql`
+        SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
+               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
+        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        WHERE o.org_type = 'supplier'
+          AND LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+        GROUP BY o.id ORDER BY o.created_at DESC
+      `;
+    }
     res.json({ ok: true, suppliers: rows });
 
     // Daily medicine summary endpoint
