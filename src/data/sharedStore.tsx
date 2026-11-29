@@ -303,12 +303,13 @@ const MaganiContext = createContext<MaganiContextValue | null>(null);
 
 export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<SharedStateSnapshot>(() => loadSharedState());
+  const [activeStorageKey, setActiveStorageKey] = useState(() => getStorageKey());
   const [suppliersDirectory, setSuppliersDirectory] = useState<SupplierDirectoryEntry[]>([]);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(getStorageKey(), JSON.stringify(state));
-  }, [state]);
+  }, [state, activeStorageKey]);
 
   const pushSharedActivity = useCallback(
     (role: SharedActivity["role"], title: string, kind: SharedActivity["kind"] = "count") => {
@@ -330,6 +331,11 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const refreshFromApi = useCallback(async (clinicOrgCode?: string, supplierOrgCode?: string) => {
+    const currentStorageKey = getStorageKey();
+    if (currentStorageKey !== activeStorageKey) {
+      setState(loadSharedState());
+      setActiveStorageKey(currentStorageKey);
+    }
     setSyncing(true);
     try {
       const [supRes, conRes, reqRes, anomRes, trRes, stockRes] = await Promise.all([
@@ -561,7 +567,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setSyncing(false);
     }
-  }, []);
+  }, [activeStorageKey]);
 
   const reportAnomaly = useCallback(
     async (input: {
