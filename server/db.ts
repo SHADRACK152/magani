@@ -250,6 +250,7 @@ async function initializeSchemaAndSeed(): Promise<void> {
       patient_visits INTEGER NOT NULL DEFAULT 0 CHECK (patient_visits >= 0),
       report_source TEXT NOT NULL DEFAULT 'manual',
       source_stock_count_id BIGINT,
+      source_expiry_date DATE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       CHECK (period_end >= period_start)
     )
@@ -264,8 +265,13 @@ async function initializeSchemaAndSeed(): Promise<void> {
     ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS source_stock_count_id BIGINT
   `;
   await sql`
+    ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS source_expiry_date DATE
+  `;
+  await sql`DROP INDEX IF EXISTS facility_resource_reports_expiry_source_uidx`;
+  await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS facility_resource_reports_expiry_source_uidx
-    ON facility_resource_reports (source_stock_count_id) WHERE source_stock_count_id IS NOT NULL
+    ON facility_resource_reports (source_stock_count_id, source_expiry_date)
+    WHERE source_stock_count_id IS NOT NULL AND source_expiry_date IS NOT NULL
   `;
   await sql`
     CREATE INDEX IF NOT EXISTS facility_resource_reports_org_period_idx
@@ -351,11 +357,13 @@ export async function recordExpiredStockAsWastage(): Promise<void> {
     )
     INSERT INTO facility_resource_reports (
       facility_org_code, period_start, period_end, medicine_name,
-      waste_quantity, waste_reason, report_source, source_stock_count_id
+      waste_quantity, waste_reason, report_source, source_stock_count_id, source_expiry_date
     )
     SELECT facility_org_code, expiry_date, expiry_date, drug_name,
-      moved_quantity, 'Expired medicine', 'automatic_expiry', id
+      moved_quantity, 'Expired medicine', 'automatic_expiry', id, expiry_date
     FROM expired
-    ON CONFLICT (source_stock_count_id) WHERE source_stock_count_id IS NOT NULL DO NOTHING
+    ON CONFLICT (source_stock_count_id, source_expiry_date)
+      WHERE source_stock_count_id IS NOT NULL AND source_expiry_date IS NOT NULL
+    DO UPDATE SET waste_quantity = facility_resource_reports.waste_quantity + EXCLUDED.waste_quantity
   `;
 }
