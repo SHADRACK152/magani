@@ -94,6 +94,13 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     )
   `;
 
+  // The seed below uses ON CONFLICT (sku), so sku must have a unique index.
+  // Creating the index separately also upgrades databases created by older versions.
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS supplier_catalog_sku_uidx
+    ON supplier_catalog (sku)
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS facility_reorders (
       id SERIAL PRIMARY KEY,
