@@ -12,7 +12,7 @@ import { patientContinuityRouter } from "./patientContinuity.js";
 import { capacityRouter } from "./capacity.js";
 import { resourceEfficiencyRouter } from "./resourceEfficiency.js";
 import { searchRouter } from "./search.js";
-import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db.js";
+import { ensureSchemaAndSeed, hashPin, sql, verifyPin, recordExpiredStockAsWastage } from "./db.js";
 import {
   handleParseSms,
   handleStateQa,
@@ -2572,12 +2572,7 @@ app.get("/api/stock-counts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    await sql`
-      UPDATE clinic_stock_counts
-      SET expired_packs = expired_packs + current_packs, current_packs = 0,
-          days_remaining = 0, status = 'expired', updated_at = NOW()
-      WHERE expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE AND current_packs > 0
-    `;
+    await recordExpiredStockAsWastage();
     let rows;
     if (org.org_type === "clinic") {
       rows = await sql`
