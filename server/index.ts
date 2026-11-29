@@ -8,6 +8,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 
 import dotenv from "dotenv";
+import { patientContinuityRouter } from "./patientContinuity.js";
 import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db.js";
 import {
   handleParseSms,
@@ -117,6 +118,8 @@ app.use("/api", (req, res, next) => {
   (req as express.Request & { maganiOrg: MaganiAuthOrg }).maganiOrg = org;
   next();
 });
+
+app.use("/api/patient-continuity", patientContinuityRouter);
 
 
 // Ensure Neon schema + demo seed on startup
