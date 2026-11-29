@@ -1055,6 +1055,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/catalog", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
     const {
       sku,
       name,
@@ -1376,6 +1378,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/reorders", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic"]);
+    if (!org) return;
     const {
       facilityOrgCode,
       facilityName,
@@ -1509,6 +1513,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.patch("/api/reorders/:id/dispatch", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid reorder ID." });
@@ -1795,6 +1801,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/contracts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic"]);
+    if (!org) return;
     const { clinicOrgCode, clinicName, supplierOrgCode, supplierName, signedBy = "" } = req.body as {
       clinicOrgCode?: string;
       clinicName?: string;
@@ -1977,6 +1985,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/anomalies", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic"]);
+    if (!org) return;
     const { facilityOrgCode = "", facilityName, type, detail, commodity = "" } = req.body as {
       facilityOrgCode?: string;
       facilityName?: string;
@@ -2075,6 +2085,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.patch("/api/anomalies/:id", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supervisor"]);
+    if (!org) return;
     const id = Number(req.params.id);
     const { status } = req.body as { status?: string };
     if (!Number.isFinite(id) || !status) {
@@ -2269,6 +2281,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/transfers", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic"]);
+    if (!org) return;
     const {
       cluster = "Kenya — Tana River Cluster",
       receivingClinicCode = "",
@@ -2392,6 +2406,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.patch("/api/transfers/:id/approve", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supervisor"]);
+    if (!org) return;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid transfer ID." });
@@ -2587,6 +2603,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/stock-counts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic"]);
+    if (!org) return;
     const {
       facilityOrgCode,
       facilityName,
