@@ -497,6 +497,13 @@ button {
   color: rgba(255, 255, 255, 0.92);
 }
 
+.stat-disclaimer {
+  margin: 6px 0 0;
+  font-size: 0.58rem;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.78);
+}
+
 .evidence-sage-card {
   background-color: var(--sage-card);
   display: flex;
