@@ -7,13 +7,13 @@ import express from "express";
 
 
 import dotenv from "dotenv";
-import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db";
+import { ensureSchemaAndSeed, hashPin, sql, verifyPin } from "./db.js";
 import {
   handleParseSms,
   handleStateQa,
   handleSupervisorDigest,
   type GroqMode,
-} from "./groq";
+} from "./groq.js";
 
 dotenv.config();
 
