@@ -116,12 +116,6 @@ async function initializeSchemaAndSeed(): Promise<void> {
   await sql`
     ALTER TABLE supplier_catalog ADD COLUMN IF NOT EXISTS expiry_date DATE
   `;
-  await sql`
-    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expiry_date DATE
-  `;
-  await sql`
-    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expired_packs INTEGER NOT NULL DEFAULT 0
-  `;
 
   await sql`
     CREATE TABLE IF NOT EXISTS daily_medicine_summary (
@@ -212,6 +206,13 @@ async function initializeSchemaAndSeed(): Promise<void> {
     )
   `;
   
+  await sql`
+    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expiry_date DATE
+  `;
+  await sql`
+    ALTER TABLE clinic_stock_counts ADD COLUMN IF NOT EXISTS expired_packs INTEGER NOT NULL DEFAULT 0
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS facility_capacity_reports (
       facility_org_code TEXT PRIMARY KEY,
