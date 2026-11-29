@@ -134,16 +134,24 @@ export async function handleParseSms(
   }
 
   try {
-    const sysPrompt = [
-      "You extract medicine stock counts from rural clinic SMS/field notes (English, Kiswahili, or Hausa).",
-      "NEVER compute DSR, stockout probabilities, or risk tiers.",
-      "Return ONLY valid JSON: {\"drafts\": [{\"commodityName\": string, \"suggestedQty\": number, \"confidence\": \"high\"|\"medium\"|\"low\", \"notes\": string}]}",
-      catalogNames.length > 0
-        ? `Match against known commodities when possible: ${catalogNames.slice(0, 35).join(", ")}.`
-        : "",
-    ]
+    const allowedCatalog = catalogNames
+      .map((name) => String(name).trim())
       .filter(Boolean)
-      .join(" ");
+      .slice(0, 100);
+    const sysPrompt = [
+      "You are Magani's medicine stock-count extraction assistant for frontline clinics.",
+      "Understand English, Kiswahili (Swahili), Hausa, mixed-language/code-switched messages, common spelling mistakes, abbreviations, and locally used medicine names.",
+      "Extract every medicine and its counted stock quantity from the note. A note may mention more than one medicine.",
+      "Distinguish medicine strength (for example 5mg, 500mg, 20/120mg), dates, phone numbers, and other numbers from the actual stock quantity. Use the number linked to words meaning remaining stock, counted, packs, packets, tablets, bottles, vials, or units.",
+      "Resolve a medicine to the closest clinically equivalent item ONLY when the active supplier catalogue clearly supports the same ingredient, strength, and dosage form. Do not confuse different strengths, formulations, or medicines with similar names.",
+      "For commodityName, return the EXACT catalogue name copied from the supplied catalogue, including strength and dosage form. Never invent a catalogue item.",
+      "If the medicine is not in the catalogue, or its identity/strength or quantity is ambiguous, omit that item. If nothing can be matched confidently, return {\"drafts\": []}. Never guess a medicine or quantity.",
+      "Use confidence high only for an explicit unambiguous match; otherwise use medium or low and explain uncertainty in notes.",
+      "Return ONLY valid JSON with this shape: {\"drafts\": [{\"commodityName\": string, \"suggestedQty\": number, \"confidence\": \"high\"|\"medium\"|\"low\", \"notes\": string}]}. No markdown.",
+      allowedCatalog.length > 0
+        ? `The ONLY allowed medicine catalogue is: ${JSON.stringify(allowedCatalog)}.`
+        : "No supplier catalogue was supplied. Return an empty drafts array.",
+    ].join(" ");
 
     const raw = await callGroqChat(
       "openai/gpt-oss-20b",
@@ -157,19 +165,39 @@ export async function handleParseSms(
 
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw) as {
-      drafts?: SmsDraftItem[];
+      drafts?: Partial<SmsDraftItem>[];
     };
-    if (Array.isArray(parsed.drafts) && parsed.drafts.length > 0) {
-      return { ok: true, source: "groq", drafts: parsed.drafts, rawText: text };
-    }
+    const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const safeDrafts: SmsDraftItem[] = (Array.isArray(parsed.drafts) ? parsed.drafts : [])
+      .flatMap((item) => {
+        if (typeof item.commodityName !== "string") return [];
+        const canonicalName = allowedCatalog.find(
+          (name) => normalize(name) === normalize(item.commodityName!)
+        );
+        const quantity = Number(item.suggestedQty);
+        if (!canonicalName || !Number.isFinite(quantity) || quantity < 0) return [];
+        const confidence =
+          item.confidence === "high" || item.confidence === "medium" || item.confidence === "low"
+            ? item.confidence
+            : "low";
+        return [{
+          commodityName: canonicalName,
+          suggestedQty: Math.floor(quantity),
+          confidence,
+          notes: typeof item.notes === "string" ? item.notes.slice(0, 300) : "Please verify this extracted stock count.",
+        }];
+      });
+    return { ok: true, source: "groq", drafts: safeDrafts, rawText: text };
   } catch (err) {
     console.warn("Groq parse_sms fallback:", err instanceof Error ? err.message : err);
   }
 
+  // Never substitute a default medicine when AI is unavailable.
+  // An empty draft is safer than recording a wrong medicine in clinic stock.
   return {
     ok: true,
     source: "fallback",
-    drafts: parseFallbackFreeText(text),
+    drafts: [],
     rawText: text,
   };
 }
