@@ -20,7 +20,7 @@ export const EvidenceSection: React.FC<EvidenceSectionProps> = ({ t }) => {
             <span className="stat-eyebrow">{t.evidence.statEyebrow}</span>
             <div className="stat-value">89%</div>
             <p className="stat-caption">{t.evidence.statCaption}</p>
-            <p className="stat-disclaimer">Projection only — not a measured pilot result.</p>
+            <p className="stat-disclaimer">{t.evidence.statDisclaimer}</p>
           </div>
         </div>
 
