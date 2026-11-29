@@ -267,8 +267,22 @@ async function initializeSchemaAndSeed(): Promise<void> {
   await sql`
     ALTER TABLE facility_resource_reports ADD COLUMN IF NOT EXISTS source_expiry_date DATE
   `;
-  // Retire the earlier single-column key once; keep the composite key stable across cold starts.
-  await sql`DROP INDEX IF EXISTS facility_resource_reports_expiry_source_uidx`;
+  // Apply this index migration once across all serverless instances.
+  await sql`
+    CREATE TABLE IF NOT EXISTS magani_schema_migrations (
+      migration_key TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  const expiryIndexMigration = await sql`
+    INSERT INTO magani_schema_migrations (migration_key)
+    VALUES ('resource_expiry_composite_source_date_index_v1')
+    ON CONFLICT (migration_key) DO NOTHING
+    RETURNING migration_key
+  `;
+  if (expiryIndexMigration.length > 0) {
+    await sql`DROP INDEX IF EXISTS facility_resource_reports_expiry_source_uidx`;
+  }
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS facility_resource_reports_expiry_source_date_uidx
     ON facility_resource_reports (source_stock_count_id, source_expiry_date)
