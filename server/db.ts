@@ -203,6 +203,28 @@ async function initializeSchemaAndSeed(): Promise<void> {
   `;
   
   await sql`
+    CREATE TABLE IF NOT EXISTS facility_capacity_reports (
+      facility_org_code TEXT PRIMARY KEY,
+      facility_name TEXT NOT NULL,
+      total_beds INTEGER NOT NULL DEFAULT 0 CHECK (total_beds >= 0),
+      occupied_beds INTEGER NOT NULL DEFAULT 0 CHECK (occupied_beds >= 0 AND occupied_beds <= total_beds),
+      total_icu_beds INTEGER NOT NULL DEFAULT 0 CHECK (total_icu_beds >= 0),
+      occupied_icu_beds INTEGER NOT NULL DEFAULT 0 CHECK (occupied_icu_beds >= 0 AND occupied_icu_beds <= total_icu_beds),
+      doctors_on_duty INTEGER NOT NULL DEFAULT 0 CHECK (doctors_on_duty >= 0),
+      nurses_on_duty INTEGER NOT NULL DEFAULT 0 CHECK (nurses_on_duty >= 0),
+      other_staff_on_duty INTEGER NOT NULL DEFAULT 0 CHECK (other_staff_on_duty >= 0),
+      patients_waiting INTEGER NOT NULL DEFAULT 0 CHECK (patients_waiting >= 0),
+      average_wait_minutes INTEGER NOT NULL DEFAULT 0 CHECK (average_wait_minutes >= 0),
+      patient_visits_today INTEGER NOT NULL DEFAULT 0 CHECK (patient_visits_today >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS facility_capacity_reports_updated_idx
+    ON facility_capacity_reports (updated_at DESC)
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS patient_service_continuity (
       id BIGSERIAL PRIMARY KEY,
       clinic_org_code TEXT NOT NULL,
