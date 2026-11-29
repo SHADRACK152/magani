@@ -148,14 +148,25 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           catalogNames: supplierCatalog.map((c) => c.name),
         }),
       });
-      const data = (await res.json()) as {
+      const responseText = await res.text();
+      let data: {
         ok?: boolean;
         source?: string;
         error?: string;
         drafts?: { commodityName: string; suggestedQty: number; confidence: string; notes: string }[];
       };
+      try {
+        data = JSON.parse(responseText) as typeof data;
+      } catch {
+        const isHtml = /<!doctype html|<html|<head|<body/i.test(responseText);
+        throw new Error(
+          isHtml
+            ? `The stock-count AI endpoint returned a web page instead of JSON (HTTP ${res.status}). The API route may still be deploying; refresh and try again.`
+            : `The stock-count AI service returned an invalid response (HTTP ${res.status}). Please try again.`
+        );
+      }
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "The medicine note could not be parsed.");
+        throw new Error(data.error || `The medicine note could not be parsed (HTTP ${res.status}).`);
       }
       const drafts = Array.isArray(data.drafts) ? data.drafts : [];
       setSmsDrafts(drafts);
