@@ -23,7 +23,7 @@ searchRouter.post("/", async (req, res) => {
     if (query.length < 2) return res.status(400).json({ ok: false, error: "Enter at least two characters to search." });
 
     const { intent, source } = await interpretSearchIntent(query);
-    const primaryTerm = intent.terms[0] || query;
+    const primaryTerm = (intent.terms[0] || query).split(/\\s+/)[0];
     const pattern = `%${primaryTerm}%`;
     const results: {
       type: "supplier" | "medicine" | "facility" | "stock";
