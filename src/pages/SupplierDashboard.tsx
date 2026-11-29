@@ -1111,9 +1111,10 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 />
               </div>
               <input
-                type="text"
+                type="date"
+                required
                 className="auth-input"
-                placeholder="Nearest Expiry (e.g. 2027-06)"
+                aria-label="Medicine expiry date"
                 value={newExpiry}
                 onChange={(e) => setNewExpiry(e.target.value)}
               />
