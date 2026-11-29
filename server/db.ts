@@ -25,10 +25,20 @@ export function verifyPin(pin: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
-let initialized = false;
+let initializationPromise: Promise<void> | null = null;
 
-export async function ensureSchemaAndSeed(): Promise<void> {
-  if (initialized) return;
+export function ensureSchemaAndSeed(): Promise<void> {
+  if (!initializationPromise) {
+    initializationPromise = initializeSchemaAndSeed().catch((error) => {
+      // Allow a later request to retry after a failed initialization.
+      initializationPromise = null;
+      throw error;
+    });
+  }
+  return initializationPromise;
+}
+
+async function initializeSchemaAndSeed(): Promise<void> {
 
   await sql`
     CREATE TABLE IF NOT EXISTS organizations (
@@ -94,11 +104,22 @@ export async function ensureSchemaAndSeed(): Promise<void> {
     )
   `;
 
-  // The seed below uses ON CONFLICT (sku), so sku must have a unique index.
-  // Creating the index separately also upgrades databases created by older versions.
+  // Serialize this DDL across serverless instances. IF NOT EXISTS alone can
+  // race when two cold starts create the same index concurrently.
+  await sql.transaction([
+    sql`LOCK TABLE supplier_catalog IN ACCESS EXCLUSIVE MODE`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS supplier_catalog_sku_uidx ON supplier_catalog (sku)`,
+  ]);
+
+  // Daily medicine summary is shared by all suppliers; create it once, not
+  // repeatedly from inside the supplier/catalog seed loops.
   await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS supplier_catalog_sku_uidx
-    ON supplier_catalog (sku)
+    CREATE TABLE IF NOT EXISTS daily_medicine_summary (
+      summary_date DATE NOT NULL,
+      drug_name TEXT NOT NULL,
+      total_quantity INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (summary_date, drug_name)
+    )
   `;
 
   await sql`
@@ -198,15 +219,6 @@ export async function ensureSchemaAndSeed(): Promise<void> {
       VALUES (${sup.org_code}, 'supplier', ${sup.name}, ${sup.country}, ${hashPin(sup.pin)}, FALSE)
       ON CONFLICT (org_code) DO NOTHING;
     `;
-  // --- Daily medicine summary (aggregated per day) ---
-  await sql`
-    CREATE TABLE IF NOT EXISTS daily_medicine_summary (
-      summary_date DATE NOT NULL,
-      drug_name TEXT NOT NULL,
-      total_quantity INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (summary_date, drug_name)
-    )
-  `;
     const catalogItems = [
       { sku: `${sup.org_code}-001`, name: 'Amoxicillin DT', category: 'Antibiotic' },
       { sku: `${sup.org_code}-002`, name: 'Artemether‑Lumen', category: 'Antimalarial' },
@@ -218,17 +230,7 @@ export async function ensureSchemaAndSeed(): Promise<void> {
         VALUES (${item.sku}, ${item.name}, ${item.category}, ${sup.org_code}, ${sup.name})
         ON CONFLICT (sku) DO NOTHING;
       `;
-  // --- Daily medicine summary (aggregated per day) ---
-  await sql`
-    CREATE TABLE IF NOT EXISTS daily_medicine_summary (
-      summary_date DATE NOT NULL,
-      drug_name TEXT NOT NULL,
-      total_quantity INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (summary_date, drug_name)
-    )
-  `;
     }
   }
 
-  initialized = true;
 }
