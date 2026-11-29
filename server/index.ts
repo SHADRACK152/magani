@@ -1,5 +1,4 @@
 import express from "express";
-import serverlessHttp from "serverless-http";
 
 
 // Export the Express app as a serverless function for Vercel
@@ -2703,7 +2702,7 @@ app.get("/api/medicine-summary", async (_req, res) => {
   }
 });
 
-export default serverlessHttp(app);
+export default app;
 
 // Daily medicine summary endpoint
 app.get("/api/medicine-summary", async (_req, res) => {
