@@ -190,7 +190,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const activities = useMemo(
     () =>
       store.activities
-        .filter((a) => a.role === "supervisor" || a.role === "clinic" || a.role === "supplier")
+        .filter((a) => a.role === "supervisor")
         .slice(0, 6),
     [store.activities]
   );
