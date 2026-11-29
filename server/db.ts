@@ -225,6 +225,27 @@ async function initializeSchemaAndSeed(): Promise<void> {
   `;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS facility_resource_reports (
+      id BIGSERIAL PRIMARY KEY,
+      facility_org_code TEXT NOT NULL REFERENCES organizations(org_code),
+      period_start DATE NOT NULL,
+      period_end DATE NOT NULL,
+      medicine_name TEXT NOT NULL DEFAULT '',
+      waste_quantity NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (waste_quantity >= 0),
+      waste_reason TEXT NOT NULL DEFAULT '',
+      electricity_kwh NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (electricity_kwh >= 0),
+      water_litres NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (water_litres >= 0),
+      clinical_waste_kg NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (clinical_waste_kg >= 0),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (period_end >= period_start)
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS facility_resource_reports_org_period_idx
+    ON facility_resource_reports (facility_org_code, period_end DESC)
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS patient_service_continuity (
       id BIGSERIAL PRIMARY KEY,
       clinic_org_code TEXT NOT NULL,
