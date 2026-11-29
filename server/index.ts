@@ -130,12 +130,16 @@ app.get("/api/medicine-summary", async (_req, res) => {
     await ensureSchemaAndSeed();
     const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
-    const rows = await sql`\
-        SELECT summary_date, drug_name, total_quantity
-        FROM daily_medicine_summary
-        WHERE summary_date = CURRENT_DATE
-        ORDER BY total_quantity DESC\
-      `;
+    const org = authOrg(_req);
+    const rows = await sql`
+      SELECT CURRENT_DATE AS summary_date, s.drug_name, SUM(s.current_packs)::int AS total_quantity
+      FROM clinic_stock_counts s
+      INNER JOIN organizations o ON o.org_code = s.facility_org_code
+      WHERE LOWER(o.country) = LOWER(${org.country || ""})
+        AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+      GROUP BY s.drug_name
+      ORDER BY total_quantity DESC
+    `;
     res.json({ ok: true, summary: rows });
   } catch (err) {
     console.error("Medicine summary error:", err);
@@ -637,10 +641,15 @@ app.get("/api/radar", async (_req, res) => {
     await ensureSchemaAndSeed();
     const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
+    const org = authOrg(_req);
     const rows = await sql`
-      SELECT id, drug_name, clinic_name, days_left, status, suggested_peer, transfer_requested
-      FROM stock_radar_items
-      ORDER BY days_left ASC
+      SELECT r.id, r.drug_name, r.clinic_name, r.days_left, r.status, r.suggested_peer, r.transfer_requested
+      FROM stock_radar_items r
+      INNER JOIN organizations o ON LOWER(o.name) = LOWER(r.clinic_name)
+      WHERE o.org_type = 'clinic'
+        AND LOWER(o.country) = LOWER(${org.country || ""})
+        AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+      ORDER BY r.days_left ASC
     `;
     res.json({ ok: true, items: rows });
 
@@ -711,6 +720,12 @@ app.post("/api/radar/:id/transfer", async (req, res) => {
       SET transfer_requested = NOT transfer_requested,
           updated_at = NOW()
       WHERE id = ${id}
+        AND clinic_name IN (
+          SELECT name FROM organizations
+          WHERE org_type = 'clinic'
+            AND LOWER(country) = LOWER(${org.country || ""})
+            AND LOWER(county_state) = LOWER(${org.county_state || ""})
+        )
       RETURNING id, drug_name, clinic_name, days_left, status, suggested_peer, transfer_requested
     `;
     if (rows.length === 0) {
@@ -2228,9 +2243,13 @@ app.get("/api/transfers", async (_req, res) => {
       rows = await sql`
         SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
                transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
-        FROM peer_transfers
-        WHERE cluster ILIKE ${"%" + countryLabel + "%"}
-        ORDER BY created_at DESC
+        FROM peer_transfers t
+        WHERE t.receiving_clinic_code IN (
+          SELECT org_code FROM organizations
+          WHERE LOWER(country) = LOWER(${org.country || ""})
+            AND LOWER(county_state) = LOWER(${org.county_state || ""})
+        )
+        ORDER BY t.created_at DESC
       `;
     }
     res.json({ ok: true, items: rows });
@@ -2447,7 +2466,11 @@ app.patch("/api/transfers/:id/approve", async (req, res) => {
       UPDATE peer_transfers
       SET status = 'healthy', travel_label = 'Approved · Dispatching'
       WHERE id = ${id}
-        AND cluster ILIKE ${"%" + (org.country === "nigeria" ? "Nigeria" : "Kenya") + "%"}
+        AND receiving_clinic_code IN (
+          SELECT org_code FROM organizations
+          WHERE LOWER(country) = LOWER(${org.country || ""})
+            AND LOWER(county_state) = LOWER(${org.county_state || ""})
+        )
       RETURNING id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
                 transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
     `;
