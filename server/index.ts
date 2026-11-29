@@ -1,4 +1,5 @@
 import express from "express";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 
 // Export the Express app as a serverless function for Vercel
@@ -26,6 +27,97 @@ const app = express();
 
 
 app.use(express.json());
+type MaganiAuthOrg = {
+  org_code: string;
+  org_type: "clinic" | "supplier" | "supervisor";
+  name: string;
+  country?: string;
+  county_state?: string;
+  sub_county_lga?: string;
+};
+
+const SESSION_COOKIE = "magani_session";
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+
+function sessionSecret(): string {
+  const secret = process.env.SESSION_SECRET || process.env.DATABASE_URL;
+  if (!secret) throw new Error("SESSION_SECRET is required for authenticated API access.");
+  return secret;
+}
+
+function issueSessionCookie(res: express.Response, org: MaganiAuthOrg): void {
+  const payload = Buffer.from(JSON.stringify({
+    ...org,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+  })).toString("base64url");
+  const signature = createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+  res.cookie(SESSION_COOKIE, `${payload}.${signature}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS * 1000,
+  });
+}
+
+function readSessionCookie(req: express.Request): MaganiAuthOrg | null {
+  try {
+    const cookieHeader = req.headers.cookie || "";
+    const token = cookieHeader.split(";").map((part) => part.trim())
+      .find((part) => part.startsWith(`${SESSION_COOKIE}=`))
+      ?.slice(SESSION_COOKIE.length + 1);
+    if (!token) return null;
+    const [payload, suppliedSignature] = decodeURIComponent(token).split(".");
+    if (!payload || !suppliedSignature) return null;
+    const expected = createHmac("sha256", sessionSecret()).update(payload).digest();
+    const supplied = Buffer.from(suppliedSignature, "base64url");
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
+    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as MaganiAuthOrg & { exp?: number };
+    if (!decoded.org_code || !["clinic", "supplier", "supervisor"].includes(decoded.org_type) ||
+        !decoded.exp || decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function authOrg(req: express.Request): MaganiAuthOrg {
+  return (req as express.Request & { maganiOrg: MaganiAuthOrg }).maganiOrg;
+}
+
+function requireOrgType(
+  req: express.Request,
+  res: express.Response,
+  allowed: MaganiAuthOrg["org_type"][]
+): MaganiAuthOrg | null {
+  const org = authOrg(req);
+  if (!allowed.includes(org.org_type)) {
+    res.status(403).json({ ok: false, error: "Your account is not authorised to access this resource." });
+    return null;
+  }
+  return org;
+}
+
+const publicApiPaths = new Set([
+  "/api/health",
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/reset-pin",
+  "/api/access-requests",
+  "/api/newsletter",
+]);
+
+app.use("/api", (req, res, next) => {
+  if (publicApiPaths.has(req.path)) return next();
+  const org = readSessionCookie(req);
+  if (!org) {
+    res.status(401).json({ ok: false, error: "Your session has expired. Please sign in again." });
+    return;
+  }
+  (req as express.Request & { maganiOrg: MaganiAuthOrg }).maganiOrg = org;
+  next();
+});
+
 
 // Ensure Neon schema + demo seed on startup
 ensureSchemaAndSeed().catch((err) => {
@@ -179,6 +271,7 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     const { pin_hash: _omitted, ...safeOrg } = org;
+    issueSessionCookie(res, safeOrg as MaganiAuthOrg);
     res.json({ ok: true, organization: safeOrg });
 
     // Daily medicine summary endpoint
@@ -235,6 +328,17 @@ app.get("/api/medicine-summary", async (_req, res) => {
     console.error("Medicine summary error:", err);
     res.status(500).json({ ok: false, error: "Failed to fetch medicine summary" });
   }
+});
+
+app.post("/api/auth/logout", (_req, res) => {
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" });
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const org = readSessionCookie(req);
+  if (!org) return res.status(401).json({ ok: false, error: "Not signed in." });
+  return res.json({ ok: true, organization: org });
 });
 
 app.post("/api/auth/reset-pin", async (req, res) => {
@@ -467,6 +571,7 @@ app.post("/api/auth/register", async (req, res) => {
                 county_state, sub_county_lga, contact_person, contact_role, language, created_at
     `;
 
+    issueSessionCookie(res, rows[0] as MaganiAuthOrg);
     res.status(201).json({ ok: true, organization: rows[0] });
 
     // Daily medicine summary endpoint
