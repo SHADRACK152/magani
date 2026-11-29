@@ -1663,6 +1663,8 @@ app.get("/api/suppliers", async (req, res) => {
                o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
         FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier'
+          AND LOWER(o.country) = LOWER(${org.country || ""})
+          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
         GROUP BY o.id ORDER BY o.created_at DESC
       `;
     } else {
