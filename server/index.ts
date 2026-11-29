@@ -128,7 +128,7 @@ ensureSchemaAndSeed().catch((err) => {
 app.get("/api/medicine-summary", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
-    const org = requireOrgType(req, res, "supervisor");
+    const org = requireOrgType(req, res, ["supervisor"]);
     if (!org) return;
     const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
