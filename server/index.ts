@@ -1075,6 +1075,10 @@ app.post("/api/catalog", async (req, res) => {
       supplierName?: string;
     };
 
+    if (supplierOrgCode?.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only manage your own supplier catalogue." });
+      return;
+    }
     if (!sku?.trim() || !name?.trim() || !supplierOrgCode?.trim()) {
       res.status(400).json({ ok: false, error: "SKU, commodity name, and supplier ID are required." });
 
@@ -1394,6 +1398,17 @@ app.post("/api/reorders", async (req, res) => {
       status?: string;
     };
 
+    if (facilityOrgCode?.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only create requests for your own clinic." });
+      return;
+    }
+    if (supplierOrgCode?.trim()) {
+      const activeContract = await sql`SELECT id FROM supplier_contracts WHERE clinic_org_code = ${org.org_code} AND supplier_org_code = ${supplierOrgCode.trim()} AND status = 'Active' LIMIT 1`;
+      if (activeContract.length === 0) {
+        res.status(403).json({ ok: false, error: "This supplier is not contracted by your clinic." });
+        return;
+      }
+    }
     if (!facilityOrgCode?.trim() || !facilityName?.trim() || !commodity?.trim()) {
       res.status(400).json({ ok: false, error: "Facility and commodity are required." });
 
@@ -1519,7 +1534,7 @@ app.patch("/api/reorders/:id/dispatch", async (req, res) => {
     const rows = await sql`
       UPDATE facility_reorders
       SET status = 'healthy'
-      WHERE id = ${id}
+      WHERE id = ${id} AND supplier_org_code = ${org.org_code}
       RETURNING id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
     `;
     if (rows.length === 0) {
@@ -1787,6 +1802,10 @@ app.post("/api/contracts", async (req, res) => {
       supplierName?: string;
       signedBy?: string;
     };
+    if (clinicOrgCode?.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only manage contracts for your own clinic." });
+      return;
+    }
     if (!clinicOrgCode?.trim() || !supplierOrgCode?.trim()) {
       res.status(400).json({ ok: false, error: "Clinic and Supplier codes are required." });
 
@@ -1965,6 +1984,10 @@ app.post("/api/anomalies", async (req, res) => {
       detail?: string;
       commodity?: string;
     };
+    if (facilityOrgCode.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only report anomalies for your own clinic." });
+      return;
+    }
     if (!facilityName?.trim() || !type?.trim() || !detail?.trim()) {
       res.status(400).json({ ok: false, error: "Facility name, type, and detail are required." });
 
@@ -2271,6 +2294,10 @@ app.post("/api/transfers", async (req, res) => {
       expiryCheck?: string;
       status?: string;
     };
+    if (receivingClinicCode.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only request transfers for your own clinic." });
+      return;
+    }
     if (!receivingClinic?.trim() || !commodity?.trim()) {
       res.status(400).json({ ok: false, error: "Receiving clinic and commodity are required." });
 
@@ -2586,6 +2613,10 @@ app.post("/api/stock-counts", async (req, res) => {
       supplierOrgCode?: string;
     };
 
+    if (facilityOrgCode?.trim() !== org.org_code) {
+      res.status(403).json({ ok: false, error: "You can only record stock counts for your own clinic." });
+      return;
+    }
     if (!facilityOrgCode?.trim() || !facilityName?.trim() || !drugName?.trim()) {
       res.status(400).json({ ok: false, error: "Facility and drug name are required." });
 
