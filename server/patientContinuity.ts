@@ -93,6 +93,12 @@ patientContinuityRouter.post("/events", async (req: Request, res: Response) => {
           AND org_type = 'clinic'
           AND LOWER(country) = LOWER(${org.country || ""})
           AND LOWER(county_state) = LOWER(${org.county_state || ""})
+          AND EXISTS (
+            SELECT 1 FROM clinic_stock_counts s
+            WHERE s.facility_org_code = organizations.org_code
+              AND LOWER(s.drug_name) = LOWER(${medicine})
+              AND s.current_packs > 0
+          )
         LIMIT 1
       `;
       if (target.length === 0) {
