@@ -62,7 +62,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const queue: ReorderQueueItem[] = useMemo(
     () =>
       store.supplierOrders
-        .filter((o) => !o.supplierOrgCode || o.supplierOrgCode === orgId)
+        .filter((o) => o.supplierOrgCode === orgId)
         .map((o) => ({
           id: o.id,
           time: o.time,
@@ -84,7 +84,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const activities = useMemo(
     () =>
       store.activities
-        .filter((a) => a.role === "supplier" || a.role === "clinic" || a.role === "supervisor")
+        .filter((a) => a.role === "supplier")
         .slice(0, 6),
     [store.activities]
   );
