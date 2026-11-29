@@ -128,6 +128,8 @@ ensureSchemaAndSeed().catch((err) => {
 app.get("/api/medicine-summary", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, "supervisor");
+    if (!org) return;
     const rows = await sql`\
         SELECT summary_date, drug_name, total_quantity
         FROM daily_medicine_summary
@@ -633,6 +635,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.get("/api/radar", async (_req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, "supervisor");
+    if (!org) return;
     const rows = await sql`
       SELECT id, drug_name, clinic_name, days_left, status, suggested_peer, transfer_requested
       FROM stock_radar_items
@@ -699,6 +703,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/radar/:id/transfer", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, "supervisor");
+    if (!org) return;
     const { id } = req.params;
     const rows = await sql`
       UPDATE stock_radar_items
@@ -1181,6 +1187,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, "supplier");
+    if (!org) return;
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) {
       res.status(400).json({ ok: false, error: "Invalid catalog ID." });
@@ -1206,7 +1214,7 @@ app.patch("/api/catalog/:id/flag-expiry", async (req, res) => {
     const rows = await sql`
       UPDATE supplier_catalog
       SET expiry_risk = 'critical'
-      WHERE id = ${id}
+      WHERE id = ${id} AND supplier_org_code = ${org.org_code}
       RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk, supplier_org_code, supplier_name
     `;
     if (rows.length === 0) {
@@ -2749,6 +2757,8 @@ app.get("/api/medicine-summary", async (_req, res) => {
 app.post("/api/magani/groq", async (req, res) => {
   try {
     const { mode } = req.body as { mode?: GroqMode };
+    if (mode === "parse_sms" && requireOrgType(req, res, ["clinic"]) === null) return;
+    if (mode === "supervisor_digest" && requireOrgType(req, res, ["supervisor"]) === null) return;
     if (mode === "parse_sms") {
       const { text = "", catalogNames = [] } = req.body as {
         text?: string;
