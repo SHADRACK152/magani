@@ -329,17 +329,25 @@ async function initializeSchemaAndSeed(): Promise<void> {
  */
 export async function recordExpiredStockAsWastage(): Promise<void> {
   await sql`
-    WITH expired AS (
-      UPDATE clinic_stock_counts
-      SET expired_packs = expired_packs + current_packs,
+    WITH expired_candidates AS (
+      SELECT id, facility_org_code, drug_name, current_packs AS moved_quantity, expiry_date
+      FROM clinic_stock_counts
+      WHERE expiry_date IS NOT NULL
+        AND expiry_date <= CURRENT_DATE
+        AND current_packs > 0
+      FOR UPDATE
+    ),
+    expired AS (
+      UPDATE clinic_stock_counts AS stock
+      SET expired_packs = stock.expired_packs + candidates.moved_quantity,
           current_packs = 0,
           days_remaining = 0,
           status = 'expired',
           updated_at = NOW()
-      WHERE expiry_date IS NOT NULL
-        AND expiry_date <= CURRENT_DATE
-        AND current_packs > 0
-      RETURNING id, facility_org_code, drug_name, current_packs AS moved_quantity, expiry_date
+      FROM expired_candidates AS candidates
+      WHERE stock.id = candidates.id
+      RETURNING stock.id, candidates.facility_org_code, candidates.drug_name,
+        candidates.moved_quantity, candidates.expiry_date
     )
     INSERT INTO facility_resource_reports (
       facility_org_code, period_start, period_end, medicine_name,
