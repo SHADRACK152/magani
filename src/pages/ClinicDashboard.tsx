@@ -8,7 +8,7 @@ import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
 
-type DashTab = "dashboard" | "inventory" | "patient-continuity" | "capacity" | "transfers" | "suppliers";
+type DashTab = "dashboard" | "inventory" | "patient-continuity" | "capacity" | "efficiency" | "transfers" | "suppliers";
 type RangeKey = "This week" | "Last 30 days" | "This quarter";
 
 const CATEGORIES = ["Antimal.", "Antibio.", "Maternal", "IV Fluids", "Supplies", "Diabetes"] as const;
