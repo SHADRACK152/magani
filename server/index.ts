@@ -1684,7 +1684,6 @@ app.get("/api/suppliers", async (req, res) => {
         FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier'
           AND LOWER(o.country) = LOWER(${org.country || ""})
-          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
         GROUP BY o.id ORDER BY o.created_at DESC
       `;
     } else {
@@ -1694,13 +1693,90 @@ app.get("/api/suppliers", async (req, res) => {
         FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier'
           AND LOWER(o.country) = LOWER(${org.country || ""})
-          AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
         GROUP BY o.id ORDER BY o.created_at DESC
       `;
     }
     res.json({ ok: true, suppliers: rows });
 
-    // Daily medicine summary endpoint
+    
+app.all("/api/supplier-profile", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = authOrg(req);
+    const supplierOrgCode = String(req.method === "POST" ? req.body?.supplierOrgCode || "" : req.query.supplierOrgCode || "").trim();
+    if (!supplierOrgCode) return res.status(400).json({ ok: false, error: "Supplier code is required." });
+
+    if (req.method === "GET") {
+      const [supplierRows, catalog, orderStats, stockStats, contractStats, reviewStats, reviews] = await Promise.all([
+        sql`SELECT org_code, name, registry_code, country, county_state, sub_county_lga, contact_person, contact_role, created_at
+            FROM organizations WHERE org_code = ${supplierOrgCode} AND org_type = 'supplier' LIMIT 1`,
+        sql`SELECT id, sku, name, category, unit, depot_stock, expiry_date, nearest_expiry
+            FROM supplier_catalog WHERE supplier_org_code = ${supplierOrgCode} ORDER BY name ASC`,
+        sql`SELECT COUNT(*)::int AS order_count, COALESCE(SUM(requested_units),0)::bigint AS units_requested,
+                   COUNT(DISTINCT facility_org_code)::int AS facilities_ordering
+            FROM facility_reorders WHERE supplier_org_code = ${supplierOrgCode}`,
+        sql`SELECT COUNT(*)::int AS tracked_stock_lines,
+                   COALESCE(SUM(expired_packs),0)::bigint AS expired_packs_reported,
+                   COALESCE(SUM(current_packs),0)::bigint AS current_packs_reported
+            FROM clinic_stock_counts WHERE supplier_org_code = ${supplierOrgCode}`,
+        sql`SELECT COUNT(*) FILTER (WHERE status = 'Active')::int AS active_contracts
+            FROM supplier_contracts WHERE supplier_org_code = ${supplierOrgCode}`,
+        sql`SELECT COUNT(*)::int AS review_count,
+                   ROUND(COALESCE(AVG(overall_rating),0)::numeric,1) AS average_rating,
+                   ROUND(COALESCE(AVG(delivery_rating),0)::numeric,1) AS delivery_rating,
+                   ROUND(COALESCE(AVG(quality_rating),0)::numeric,1) AS quality_rating,
+                   ROUND(COALESCE(AVG(communication_rating),0)::numeric,1) AS communication_rating
+            FROM supplier_reviews WHERE supplier_org_code = ${supplierOrgCode}`,
+        sql`SELECT clinic_name, delivery_rating, quality_rating, communication_rating,
+                   overall_rating, comment, created_at
+            FROM supplier_reviews WHERE supplier_org_code = ${supplierOrgCode}
+            ORDER BY created_at DESC LIMIT 30`
+      ]);
+      if (!supplierRows.length) return res.status(404).json({ ok: false, error: "Supplier not found." });
+      return res.json({
+        ok: true, supplier: supplierRows[0], catalog,
+        orders: orderStats[0], stock: stockStats[0], contracts: contractStats[0],
+        ratings: reviewStats[0], reviews,
+        metricsNote: "Order totals are recorded requests, not confirmed sales. Expiry quantities are facility-reported against supplier-linked stock and do not by themselves establish supplier fault."
+      });
+    }
+
+    if (req.method === "POST") {
+      if (org.org_type !== "clinic") return res.status(403).json({ ok: false, error: "Only registered healthcare facilities can submit supplier reviews." });
+      const eligible = await sql`SELECT 1 FROM supplier_contracts
+        WHERE supplier_org_code = ${supplierOrgCode} AND clinic_org_code = ${org.org_code}
+          AND status = 'Active'
+        UNION ALL
+        SELECT 1 FROM facility_reorders
+        WHERE supplier_org_code = ${supplierOrgCode} AND facility_org_code = ${org.org_code}
+        LIMIT 1`;
+      if (!eligible.length) return res.status(403).json({ ok: false, error: "A recorded supply relationship is required before reviewing this supplier." });
+      const rating = (value: unknown) => Math.max(1, Math.min(5, Math.round(Number(value) || 0)));
+      const delivery = rating(req.body?.deliveryRating);
+      const quality = rating(req.body?.qualityRating);
+      const communication = rating(req.body?.communicationRating);
+      const overall = rating(req.body?.overallRating);
+      const comment = String(req.body?.comment || "").trim().slice(0, 1200);
+      const clinicName = String(org.name || "Healthcare facility");
+      const saved = await sql`INSERT INTO supplier_reviews
+        (supplier_org_code, clinic_org_code, clinic_name, delivery_rating, quality_rating, communication_rating, overall_rating, comment)
+        VALUES (${supplierOrgCode}, ${org.org_code}, ${clinicName}, ${delivery}, ${quality}, ${communication}, ${overall}, ${comment})
+        ON CONFLICT (supplier_org_code, clinic_org_code) DO UPDATE SET
+          clinic_name = EXCLUDED.clinic_name, delivery_rating = EXCLUDED.delivery_rating,
+          quality_rating = EXCLUDED.quality_rating, communication_rating = EXCLUDED.communication_rating,
+          overall_rating = EXCLUDED.overall_rating, comment = EXCLUDED.comment, created_at = NOW()
+        RETURNING id`;
+      return res.json({ ok: true, reviewId: saved[0]?.id });
+    }
+
+    return res.status(405).json({ ok: false, error: "Method not allowed." });
+  } catch (err) {
+    console.error("Supplier profile error:", err);
+    return res.status(500).json({ ok: false, error: "Unable to load supplier profile." });
+  }
+});
+
+// Daily medicine summary endpoint
     app.get("/api/medicine-summary", async (_req, res) => {
       try {
         await ensureSchemaAndSeed();
