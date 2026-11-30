@@ -156,10 +156,30 @@ async function initializeSchemaAndSeed(): Promise<void> {
       supplier_org_code TEXT NOT NULL,
       supplier_name TEXT NOT NULL,
       signed_by TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'Active',
+      status TEXT NOT NULL DEFAULT 'Pending Supplier Signature',
       signed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      clinic_signed_by TEXT NOT NULL DEFAULT '',
+      clinic_signed_at TIMESTAMPTZ,
+      supplier_signed_by TEXT NOT NULL DEFAULT '',
+      supplier_signed_at TIMESTAMPTZ,
       UNIQUE (clinic_org_code, supplier_org_code)
     )
+  `;
+
+  await sql`
+    ALTER TABLE supplier_contracts
+      ADD COLUMN IF NOT EXISTS clinic_signed_by TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS clinic_signed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS supplier_signed_by TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS supplier_signed_at TIMESTAMPTZ
+  `;
+
+  await sql`
+    UPDATE supplier_contracts
+    SET clinic_signed_by = CASE WHEN clinic_signed_by = '' THEN signed_by ELSE clinic_signed_by END,
+        clinic_signed_at = COALESCE(clinic_signed_at, signed_at),
+        status = 'Pending Supplier Signature'
+    WHERE status = 'Active' AND supplier_signed_by = ''
   `;
 
   await sql`
