@@ -321,6 +321,43 @@ app.get("/api/auth/me", (req, res) => {
   return res.json({ ok: true, organization: org });
 });
 
+app.get("/api/supplier/lead-time", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
+    const rows = await sql`
+      SELECT supplier_lead_time_days FROM organizations WHERE org_code = ${org.org_code} LIMIT 1
+    `;
+    if (!rows.length) return res.status(404).json({ ok: false, error: "Supplier account not found." });
+    return res.json({ ok: true, leadTimeDays: Number(rows[0].supplier_lead_time_days) });
+  } catch (err) {
+    console.error("Supplier lead-time fetch error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to load supplier lead time." });
+  }
+});
+
+app.patch("/api/supplier/lead-time", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
+    const days = Number((req.body as { days?: number })?.days);
+    if (!Number.isInteger(days) || days < 1 || days > 60) {
+      return res.status(400).json({ ok: false, error: "Lead time must be a whole number between 1 and 60 days." });
+    }
+    const rows = await sql`
+      UPDATE organizations SET supplier_lead_time_days = ${days}
+      WHERE org_code = ${org.org_code} RETURNING supplier_lead_time_days
+    `;
+    if (!rows.length) return res.status(404).json({ ok: false, error: "Supplier account not found." });
+    return res.json({ ok: true, leadTimeDays: Number(rows[0].supplier_lead_time_days) });
+  } catch (err) {
+    console.error("Supplier lead-time update error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to save supplier lead time." });
+  }
+});
+
 app.post("/api/auth/reset-pin", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
