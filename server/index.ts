@@ -598,21 +598,64 @@ app.get("/api/catalog", async (req, res) => {
 });
 
 
+const DEFAULT_MEDICINE_OPTIONS = [
+  { name: "Amlodipine 5mg Tablets", category: "Diabetes & Chronic", unit: "packs" },
+  { name: "Amoxicillin DT", category: "Antibiotics", unit: "packs" },
+  { name: "Amoxicillin Dispersible Tabs 250mg (DT)", category: "Antibiotics", unit: "packs" },
+  { name: "Amoxicillin-Clavulanate 500/125mg", category: "Antibiotics", unit: "packs" },
+  { name: "Artemether-Lumefantrine 20/120mg (ALu)", category: "Antimalarials", unit: "packs" },
+  { name: "Artemether-Lumefantrine 80/480mg (ALu)", category: "Antimalarials", unit: "packs" },
+  { name: "Artesunate 200mg Rectal Capsules", category: "Antimalarials", unit: "packs" },
+  { name: "Ceftriaxone 1g Powder for Injection", category: "Antibiotics", unit: "vials" },
+  { name: "Ciprofloxacin 500mg Tablets", category: "Antibiotics", unit: "packs" },
+  { name: "Cotrimoxazole 480mg Tablets (Co-trim)", category: "Antibiotics", unit: "packs" },
+  { name: "Dextrose 5% in Water 500mL Bag", category: "IV Fluids", unit: "bags" },
+  { name: "Ferrous Sulfate + Folic Acid 200mg/0.4mg", category: "Maternal Health", unit: "packs" },
+  { name: "Glibenclamide 5mg Tablets", category: "Diabetes & Chronic", unit: "packs" },
+  { name: "Ibuprofen 400mg Tablets", category: "Supplies", unit: "packs" },
+  { name: "Lisinopril 10mg Tablets", category: "Diabetes & Chronic", unit: "packs" },
+  { name: "Magnesium Sulfate 50% Injection 10mL", category: "Maternal Health", unit: "vials" },
+  { name: "Mebendazole 500mg Chewable Tablets", category: "Supplies", unit: "packs" },
+  { name: "Medroxyprogesterone Acetate 150mg/mL", category: "Maternal Health", unit: "vials" },
+  { name: "Metformin 500mg Tablets", category: "Diabetes & Chronic", unit: "packs" },
+  { name: "Metronidazole 400mg Tablets", category: "Antibiotics", unit: "packs" },
+  { name: "Misoprostol 200mcg Tablets", category: "Maternal Health", unit: "packs" },
+  { name: "Normal Saline (NaCl 0.9%) 500mL Bag", category: "IV Fluids", unit: "bags" },
+  { name: "ORS Sachets (Low-Osmolarity)", category: "IV Fluids", unit: "sachets" },
+  { name: "Oxytocin 10 IU/mL Injection", category: "Maternal Health", unit: "vials" },
+  { name: "Paracetamol 500mg Tablets", category: "Supplies", unit: "packs" },
+  { name: "Quinine Sulfate 300mg Tablets", category: "Antimalarials", unit: "packs" },
+  { name: "Ringers Lactate 500mL Bag", category: "IV Fluids", unit: "bags" },
+  { name: "Sulfadoxine-Pyrimethamine 500/25mg (SP)", category: "Antimalarials", unit: "packs" },
+  { name: "Zinc Sulfate 20mg Dispersible Tablets", category: "Supplies", unit: "packs" },
+];
+
 app.get("/api/catalog/medicine-options", async (req, res) => {
   try {
-    await ensureSchemaAndSeed();
     const org = requireOrgType(req, res, ["supplier"]);
     if (!org) return;
+    await ensureSchemaAndSeed();
     const rows = await sql`
       SELECT name, category, unit FROM supplier_catalog
       UNION
       SELECT drug_name AS name, category, 'packs' AS unit FROM clinic_stock_counts
       ORDER BY name ASC
     `;
-    res.json({ ok: true, items: rows });
+    const byName = new Map<string, { name: string; category: string; unit: string }>();
+    for (const item of DEFAULT_MEDICINE_OPTIONS) byName.set(item.name.toLowerCase(), item);
+    for (const row of rows) {
+      const name = String(row.name || "").trim();
+      if (!name) continue;
+      byName.set(name.toLowerCase(), {
+        name,
+        category: String(row.category || "Other"),
+        unit: String(row.unit || "packs"),
+      });
+    }
+    res.json({ ok: true, items: Array.from(byName.values()).sort((left, right) => left.name.localeCompare(right.name)) });
   } catch (err) {
-    console.error("Medicine options error:", err);
-    res.status(500).json({ ok: false, error: "Failed to load the shared medicine list." });
+    console.error("Medicine options error; using built-in medicine list:", err);
+    res.json({ ok: true, items: DEFAULT_MEDICINE_OPTIONS, source: "built-in-fallback" });
   }
 });
 
