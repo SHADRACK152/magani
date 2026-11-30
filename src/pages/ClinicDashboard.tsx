@@ -1736,6 +1736,27 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
         roleLabel={`Hospital / Clinic (${facilityName})`}
+        session={session}
+        dashboardContext={{
+          currentSection: activeTab,
+          facilityOverview: { name: facilityName, code: orgId, jurisdiction, country: session?.country },
+          inventoryAlerts: alerts.slice(0, 60),
+          transfers: transfers.slice(0, 40),
+          supplierOrders: clinicOrders.slice(0, 40),
+          activeContracts: clinicContracts,
+          availableSupplierCatalogue: supplierCatalog.slice(0, 80),
+          suppliersInDirectory: store.suppliersDirectory.map((supplier) => ({
+            code: supplier.org_code, name: supplier.name, country: supplier.country,
+            countyOrState: supplier.county_state, subCountyOrLga: supplier.sub_county_lga,
+            catalogueCount: supplier.catalog_count, reviewCount: supplier.review_count ?? 0,
+            averageRating: supplier.average_rating ?? null,
+            alreadyContracted: clinicContracts.some((contract) => contract.supplierOrgCode === supplier.org_code),
+          })),
+          stockCounts: { critical: criticalCount, watch: watchCount, healthy: healthyCount, unknown: unknownCount, total: alerts.length },
+          pendingTransfers: pendingTransfersCount,
+          pendingAnomalies: store.anomalies.filter((item) => item.facilityOrgCode === orgId && item.status === "Pending"),
+          recentFacilityActivity: activities,
+        }}
       />
     </div>
   );
