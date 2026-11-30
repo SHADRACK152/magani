@@ -4,127 +4,189 @@ import { useMaganiStore } from "../data/sharedStore";
 import { fetchBundledSyntheticDataset, loadCachedScorecard, SYNTHETIC_FOOTER_LABEL, type MacroScorecardAnalytics } from "../data/syntheticDataset";
 
 type CapacityReport = {
-  facility_org_code: string; facility_name: string; county_state: string;
-  total_icu_beds: number; occupied_icu_beds: number; total_beds: number; occupied_beds: number;
-  doctors_on_duty: number; nurses_on_duty: number; other_staff_on_duty: number;
-  patients_waiting: number; average_wait_minutes: number; updated_at: string;
+  facility_org_code: string;
+  facility_name: string;
+  county_state: string;
+  total_icu_beds: number;
+  occupied_icu_beds: number;
+  total_beds: number;
+  occupied_beds: number;
+  doctors_on_duty: number;
+  nurses_on_duty: number;
+  other_staff_on_duty: number;
+  patients_waiting: number;
+  average_wait_minutes: number;
+  updated_at: string;
 };
 type Props = { session: MaganiSession | null };
+type Horizon = "30" | "90";
 const panel: React.CSSProperties = { background: "#fff", border: "1px solid #e6e7df", borderRadius: 14, padding: 16 };
-const pct = (n: number, d: number) => d > 0 ? Math.round(n / d * 100) : 0;
+const pct = (n: number, d: number) => d > 0 ? Math.round(n / d * 100) : null;
 const fmt = (n: number) => Number.isFinite(n) ? n.toFixed(1) : "—";
+const number = (n: unknown) => Number.isFinite(Number(n)) ? Number(n) : 0;
+const ageHours = (value: string) => {
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? Math.max(0, (Date.now() - time) / 3_600_000) : null;
+};
 
 export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
   const store = useMaganiStore();
   const [macro, setMacro] = useState<MacroScorecardAnalytics | null>(() => loadCachedScorecard());
   const [reports, setReports] = useState<CapacityReport[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [horizon, setHorizon] = useState<"30" | "90">("90");
+  const [capacityLoading, setCapacityLoading] = useState(true);
+  const [macroLoading, setMacroLoading] = useState(true);
+  const [capacityError, setCapacityError] = useState("");
+  const [macroError, setMacroError] = useState("");
+  const [horizon, setHorizon] = useState<Horizon>("30");
 
   useEffect(() => {
     let active = true;
-    fetchBundledSyntheticDataset().then(v => { if (active) setMacro(v); })
-      .catch(() => { if (active) setMacro(v => v ?? loadCachedScorecard()); });
-    fetch("/api/capacity").then(r => r.json()).then(data => {
-      if (!active) return;
-      if (!data.ok) throw new Error(data.error || "Capacity reports could not be loaded.");
-      setReports(data.reports || []);
-    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Capacity reports unavailable."); })
-      .finally(() => { if (active) setLoading(false); });
+    fetchBundledSyntheticDataset()
+      .then(value => { if (active) { setMacro(value); setMacroError(""); } })
+      .catch(() => {
+        if (active) {
+          setMacro(current => current ?? loadCachedScorecard());
+          setMacroError("Bundled historical benchmark could not be refreshed. Showing cached data where available.");
+        }
+      })
+      .finally(() => { if (active) setMacroLoading(false); });
+
+    const loadCapacity = async () => {
+      setCapacityLoading(true);
+      setCapacityError("");
+      try {
+        const response = await fetch("/api/capacity");
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "Capacity reports could not be loaded.");
+        if (active) setReports(Array.isArray(data.reports) ? data.reports : []);
+      } catch (error) {
+        if (active) setCapacityError(error instanceof Error ? error.message : "Capacity reports unavailable.");
+      } finally {
+        if (active) setCapacityLoading(false);
+      }
+    };
+    void loadCapacity();
     void store.refreshFromApi();
     return () => { active = false; };
   }, []);
 
-  const scopedReports = useMemo(() => reports.filter(r => {
-    if (session?.country && session.country !== "kenya" && session.country !== "nigeria") return true;
-    return true; // API already scopes supervisor reports to the authenticated jurisdiction.
-  }), [reports, session?.country]);
+  // The API scopes clinic reports to its own facility and supervisor reports to its jurisdiction.
+  const live = useMemo(() => reports.reduce((a, r) => ({
+    icuBeds: a.icuBeds + number(r.total_icu_beds),
+    icuOccupied: a.icuOccupied + number(r.occupied_icu_beds),
+    wardBeds: a.wardBeds + number(r.total_beds),
+    wardOccupied: a.wardOccupied + number(r.occupied_beds),
+    waiting: a.waiting + number(r.patients_waiting),
+    staff: a.staff + number(r.doctors_on_duty) + number(r.nurses_on_duty) + number(r.other_staff_on_duty),
+  }), { icuBeds: 0, icuOccupied: 0, wardBeds: 0, wardOccupied: 0, waiting: 0, staff: 0 }), [reports]);
 
-  const live = useMemo(() => scopedReports.reduce((a, r) => ({
-    icuBeds: a.icuBeds + Number(r.total_icu_beds || 0),
-    icuOccupied: a.icuOccupied + Number(r.occupied_icu_beds || 0),
-    wardBeds: a.wardBeds + Number(r.total_beds || 0),
-    wardOccupied: a.wardOccupied + Number(r.occupied_beds || 0),
-    waiting: a.waiting + Number(r.patients_waiting || 0),
-    staff: a.staff + Number(r.doctors_on_duty || 0) + Number(r.nurses_on_duty || 0) + Number(r.other_staff_on_duty || 0)
-  }), { icuBeds: 0, icuOccupied: 0, wardBeds: 0, wardOccupied: 0, waiting: 0, staff: 0 }), [scopedReports]);
+  const currentIcuPct = pct(live.icuOccupied, live.icuBeds);
+  const stockProjection = useMemo(() => store.commodities
+    .map(item => {
+      const packs = number(item.currentPacks);
+      const burn = number(item.dailyBurn);
+      const known = item.status !== "unknown" && burn > 0;
+      const projectedPacks = known ? packs - burn * Number(horizon) : null;
+      const projectedDays = known ? packs / burn : null;
+      const risk = !known ? "Needs verification"
+        : projectedDays! <= number(item.leadTimeDays) ? "Reorder window breached"
+        : projectedDays! <= Number(horizon) ? "Stock-out within horizon"
+        : "Covered for horizon";
+      return { ...item, projectedPacks, projectedDays, risk, known };
+    })
+    .sort((a, b) => {
+      const rank = (x: typeof a) => !x.known ? 3 : x.projectedDays! <= number(x.leadTimeDays) ? 0 : x.projectedDays! <= Number(horizon) ? 1 : 2;
+      return rank(a) - rank(b) || (a.projectedDays ?? Infinity) - (b.projectedDays ?? Infinity);
+    }), [store.commodities, horizon]);
 
-  const stockRisk = useMemo(() => {
-    const items = store.commodities;
-    return {
-      critical: items.filter(x => x.status === "critical").length,
-      watch: items.filter(x => x.status === "watch").length,
-      unknown: items.filter(x => x.status === "unknown").length,
-      top: [...items].sort((a,b) => a.daysRemaining - b.daysRemaining).slice(0, 8)
-    };
-  }, [store.commodities]);
+  const stockSummary = useMemo(() => ({
+    covered: stockProjection.filter(x => x.known && x.projectedPacks! >= 0).length,
+    depleted: stockProjection.filter(x => x.known && x.projectedPacks! < 0).length,
+    unverified: stockProjection.filter(x => !x.known).length,
+  }), [stockProjection]);
 
   const phaseDelta = useMemo(() => {
-    if (!macro) return 0;
+    if (!macro) return null;
     const pre = macro.phaseComparisons.find(x => /pre/i.test(x.phase));
     const acute = macro.phaseComparisons.find(x => /acute/i.test(x.phase));
-    return pre && acute ? acute.avgIcuPct - pre.avgIcuPct : 0;
+    return pre && acute ? acute.avgIcuPct - pre.avgIcuPct : null;
   }, [macro]);
-  const currentIcuPct = pct(live.icuOccupied, live.icuBeds);
-  // A bounded scenario signal, not a trained or validated predictive model.
-  const scenarioUplift = Math.max(0, phaseDelta) * (horizon === "30" ? 0.1 : 0.25);
-  const scenarioIcuPct = Math.min(100, currentIcuPct + scenarioUplift);
-  const pressureBand = live.icuBeds === 0 ? "Insufficient live data" : scenarioIcuPct >= 90 ? "High pressure" : scenarioIcuPct >= 75 ? "Watch" : "Lower pressure";
 
   const countryCode = session?.country === "kenya" ? "KEN" : session?.country === "nigeria" ? "NGA" : null;
-  const workforce = (macro?.kenyaNigeriaRegions || []).filter(r => !countryCode || r.iso3 === countryCode)
-    .sort((a,b) => b.latestVacancyPct - a.latestVacancyPct);
+  const workforce = (macro?.kenyaNigeriaRegions || [])
+    .filter(r => !countryCode || r.iso3 === countryCode)
+    .sort((a, b) => b.latestVacancyPct - a.latestVacancyPct);
+  const staleReports = reports.filter(r => {
+    const age = ageHours(r.updated_at);
+    return age === null || age > 24;
+  }).length;
 
   return <section style={{ display: "grid", gap: 16, paddingBottom: 28 }}>
     <div style={{ ...panel, background: "linear-gradient(120deg,#f0f4eb,#fbfaf5)" }}>
       <div style={{ color: "#66745e", fontSize: 11, letterSpacing: 1.2, fontWeight: 750 }}>PLANNING & EARLY WARNING</div>
       <h2 style={{ margin: "8px 0", color: "#273326", fontSize: 25 }}>Healthcare Resource Forecasting</h2>
-      <p style={{ margin: 0, color: "#647061", lineHeight: 1.6 }}>Bring historical healthcare-system patterns together with facility-reported capacity and Magani stock risk to help supervisors anticipate pressure and prioritise verification.</p>
+      <p style={{ margin: 0, color: "#647061", lineHeight: 1.6 }}>Project medicine depletion from current stock and recorded daily usage. Review facility-reported capacity snapshots alongside historical research benchmarks. These signals support planning; they do not predict admissions or replace verified facility reports.</p>
+    </div>
+
+    <div style={{ ...panel, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <div><strong>Projection horizon</strong><p style={{ margin: "4px 0 0", color: "#687364", fontSize: 12 }}>Applied to medicine stock balances only.</p></div>
+      <select aria-label="Stock projection horizon" value={horizon} onChange={e => setHorizon(e.target.value as Horizon)} style={{ padding: "9px 12px", border: "1px solid #d9ded4", borderRadius: 8 }}>
+        <option value="30">Next 30 days</option><option value="90">Next 90 days</option>
+      </select>
     </div>
 
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(155px,1fr))", gap: 12 }}>
       {[
-        ["Facilities reporting", String(scopedReports.length)],
-        ["Live ICU occupancy", live.icuBeds ? `${live.icuOccupied}/${live.icuBeds} (${currentIcuPct}%)` : "No reports"],
+        ["Facilities reporting", String(reports.length)],
+        ["Live ICU occupancy", currentIcuPct === null ? "No reports" : `${live.icuOccupied}/${live.icuBeds} (${currentIcuPct}%)`],
         ["Patients waiting", String(live.waiting)],
-        ["Stock critical / watch", `${stockRisk.critical} / ${stockRisk.watch}`]
-      ].map(([label,value]) => <div key={label} style={panel}><div style={{ color:"#687364",fontSize:12 }}>{label}</div><div style={{ color:"#263326",fontSize:23,fontWeight:750,marginTop:7 }}>{value}</div></div>)}
+        [`Projected stock-outs · ${horizon}d`, String(stockSummary.depleted)],
+      ].map(([label, value]) => <div key={label} style={panel}><div style={{ color: "#687364", fontSize: 12 }}>{label}</div><div style={{ color: "#263326", fontSize: 23, fontWeight: 750, marginTop: 7 }}>{value}</div></div>)}
     </div>
 
-    <div style={{ ...panel, display:"grid", gap:12 }}>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, flexWrap:"wrap" }}>
-        <div><h3 style={{ margin:0 }}>Capacity pressure scenario</h3><p style={{ margin:"4px 0 0", color:"#687364", fontSize:12 }}>Uses current reported ICU occupancy plus a bounded historical stress scenario.</p></div>
-        <select aria-label="Forecast scenario horizon" value={horizon} onChange={e => setHorizon(e.target.value as "30"|"90")} style={{ padding:"8px 10px", border:"1px solid #d9ded4",borderRadius:8 }}><option value="30">30-day scenario</option><option value="90">90-day scenario</option></select>
-      </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))", gap:12 }}>
-        <div style={{ padding:14, background:"#f7f6f2", borderRadius:10 }}><div style={{ fontSize:12,color:"#687364" }}>Current reported ICU occupancy</div><strong style={{ fontSize:26 }}>{live.icuBeds ? `${currentIcuPct}%` : "—"}</strong></div>
-        <div style={{ padding:14, background:"#f7f6f2", borderRadius:10 }}><div style={{ fontSize:12,color:"#687364" }}>Scenario occupancy signal</div><strong style={{ fontSize:26 }}>{live.icuBeds ? `${fmt(scenarioIcuPct)}%` : "—"}</strong></div>
-        <div style={{ padding:14, background:"#f7f6f2", borderRadius:10 }}><div style={{ fontSize:12,color:"#687364" }}>Planning band</div><strong style={{ fontSize:18 }}>{pressureBand}</strong></div>
-      </div>
-      <p style={{ margin:0, fontSize:12, color:"#687364" }}>Historical acute-pandemic vs pre-pandemic ICU difference: {macro ? `${phaseDelta >= 0 ? "+" : ""}${fmt(phaseDelta)} percentage points` : "benchmark unavailable"}. The scenario applies only 10% or 25% of that difference as a stress-test uplift. It is not a validated forecast or a prediction of actual admissions.</p>
-      {loading && <p style={{ margin:0,color:"#687364" }}>Loading facility reports…</p>}
-      {error && <p role="alert" style={{ margin:0,color:"#a42e2e" }}>{error}</p>}
-      {scopedReports.length > 0 && <div style={{ overflowX:"auto" }}><table className="dash-table"><thead><tr><th>Facility</th><th>ICU occupancy</th><th>Ward occupancy</th><th>Waiting</th><th>Staff on duty</th><th>Updated</th></tr></thead><tbody>{scopedReports.map(r => <tr key={r.facility_org_code}><td><strong>{r.facility_name}</strong><div style={{fontSize:11,color:"#687364"}}>{r.county_state}</div></td><td>{r.occupied_icu_beds}/{r.total_icu_beds} ({pct(Number(r.occupied_icu_beds),Number(r.total_icu_beds))}%)</td><td>{r.occupied_beds}/{r.total_beds} ({pct(Number(r.occupied_beds),Number(r.total_beds))}%)</td><td>{r.patients_waiting}</td><td>{Number(r.doctors_on_duty)+Number(r.nurses_on_duty)+Number(r.other_staff_on_duty)}</td><td>{new Date(r.updated_at).toLocaleString()}</td></tr>)}</tbody></table></div>}
+    <div style={{ ...panel, display: "grid", gap: 12 }}>
+      <div><h3 style={{ margin: 0 }}>Medicine stock outlook</h3><p style={{ margin: "4px 0 0", color: "#687364", fontSize: 12 }}>Calculated as current packs minus average daily usage × {horizon} days. Negative balances indicate the estimated shortfall if usage and supply remain unchanged.</p></div>
+      {stockProjection.length ? <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Facility</th><th>Medicine</th><th>Current packs</th><th>Daily use</th><th>Est. days left</th><th>Balance in {horizon}d</th><th>Planning signal</th></tr></thead><tbody>{stockProjection.map(item => <tr key={item.id}>
+        <td>{item.facilityName}</td><td><strong>{item.drugName}</strong></td><td>{item.currentPacks}</td><td>{item.dailyBurn}</td>
+        <td>{item.known ? fmt(item.projectedDays!) : "—"}</td>
+        <td>{item.projectedPacks === null ? "—" : fmt(item.projectedPacks)}</td>
+        <td><span className={`dash-status-pill ${item.risk === "Covered for horizon" ? "healthy" : item.risk === "Needs verification" ? "unknown" : "critical"}`}>{item.risk}</span></td>
+      </tr>)}</tbody></table></div> : <p style={{ color: "#687364" }}>No facility stock records are available in this view yet.</p>}
+      <p style={{ margin: 0, color: "#7b8475", fontSize: 11 }}>{stockSummary.covered} records remain above zero at the selected horizon · {stockSummary.depleted} estimated to deplete before then · {stockSummary.unverified} need a verified count or daily-use value. This is a straight-line projection, not a probabilistic model.</p>
+    </div>
+
+    <div style={{ ...panel, display: "grid", gap: 12 }}>
+      <div><h3 style={{ margin: 0 }}>Facility capacity snapshot</h3><p style={{ margin: "4px 0 0", color: "#687364", fontSize: 12 }}>Current submitted reports, not a time-series forecast. Reports older than 24 hours are flagged for refresh.</p></div>
+      {capacityLoading && <p style={{ margin: 0, color: "#687364" }}>Loading facility reports…</p>}
+      {capacityError && <p role="alert" style={{ margin: 0, color: "#a42e2e" }}>{capacityError}</p>}
+      {!capacityLoading && !capacityError && reports.length === 0 && <p style={{ margin: 0, color: "#687364" }}>No capacity reports have been submitted for this facility or jurisdiction.</p>}
+      {reports.length > 0 && <p style={{ margin: 0, fontSize: 12, color: staleReports ? "#9a5b16" : "#47724d" }}>{staleReports} of {reports.length} reports are older than 24 hours or have an invalid timestamp.</p>}
+      {reports.length > 0 && <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Facility</th><th>ICU occupancy</th><th>Ward occupancy</th><th>Waiting</th><th>Avg. wait</th><th>Staff on duty</th><th>Updated</th></tr></thead><tbody>{reports.map(r => {
+        const age = ageHours(r.updated_at);
+        return <tr key={r.facility_org_code}><td><strong>{r.facility_name}</strong><div style={{ fontSize: 11, color: "#687364" }}>{r.county_state}</div></td>
+          <td>{r.occupied_icu_beds}/{r.total_icu_beds} ({pct(number(r.occupied_icu_beds), number(r.total_icu_beds)) ?? "—"}%)</td>
+          <td>{r.occupied_beds}/{r.total_beds} ({pct(number(r.occupied_beds), number(r.total_beds)) ?? "—"}%)</td>
+          <td>{r.patients_waiting}</td><td>{r.average_wait_minutes} min</td>
+          <td>{number(r.doctors_on_duty) + number(r.nurses_on_duty) + number(r.other_staff_on_duty)}</td>
+          <td>{age === null ? "Unknown" : age > 24 ? "Refresh needed" : new Date(r.updated_at).toLocaleString()}</td></tr>;
+      })}</tbody></table></div>}
     </div>
 
     <div style={panel}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><h3 style={{margin:0}}>Historical ICU occupancy & demand patterns</h3><span className="dash-status-pill unknown">Synthetic benchmark</span></div>
-      {macro ? <div style={{overflowX:"auto",marginTop:10}}><table className="dash-table"><thead><tr><th>Historical period</th><th>Avg ICU occupancy</th><th>ED 4-hour performance</th><th>Respiratory illness</th><th>Elective waiting</th></tr></thead><tbody>{macro.phaseComparisons.map(p=><tr key={p.phase}><td><strong>{p.phase}</strong></td><td>{p.avgIcuPct}%</td><td>{p.avgEd4hrPct}%</td><td>{p.avgRespiratoryPct}%</td><td>{p.avgElectiveWaitWeeks} weeks</td></tr>)}</tbody></table></div> : <p>Historical benchmark is not available.</p>}
-      <p style={{fontSize:11,color:"#7b8475",marginBottom:0}}>{SYNTHETIC_FOOTER_LABEL}</p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h3 style={{ margin: 0 }}>Historical ICU occupancy & demand patterns</h3><span className="dash-status-pill unknown">Synthetic benchmark</span></div>
+      {macro ? <div style={{ overflowX: "auto", marginTop: 10 }}><table className="dash-table"><thead><tr><th>Historical period</th><th>Avg ICU occupancy</th><th>ED 4-hour performance</th><th>Respiratory illness</th><th>Elective waiting</th><th>Records</th></tr></thead><tbody>{macro.phaseComparisons.map(p => <tr key={p.phase}><td><strong>{p.phase}</strong></td><td>{p.avgIcuPct}%</td><td>{p.avgEd4hrPct}%</td><td>{p.avgRespiratoryPct}%</td><td>{p.avgElectiveWaitWeeks} weeks</td><td>{p.rowCount.toLocaleString()}</td></tr>)}</tbody></table></div> : <p style={{ color: "#687364" }}>Historical benchmark is not available.</p>}
+      <p style={{ margin: "10px 0 0", fontSize: 12, color: "#687364" }}>{phaseDelta === null ? "Historical comparison unavailable." : `The acute-pandemic period differed from the pre-pandemic period by ${phaseDelta >= 0 ? "+" : ""}${fmt(phaseDelta)} percentage points in average ICU occupancy.`} This is historical context only; it is not applied as a forecast uplift.</p>
+      {macroLoading && <p style={{ margin: "6px 0 0", fontSize: 12, color: "#687364" }}>Refreshing historical dataset…</p>}
+      {macroError && <p role="status" style={{ margin: "6px 0 0", fontSize: 12, color: "#9a5b16" }}>{macroError}</p>}
+      <p style={{ fontSize: 11, color: "#7b8475", marginBottom: 0 }}>{SYNTHETIC_FOOTER_LABEL}</p>
     </div>
 
     <div style={panel}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><h3 style={{margin:0}}>Regional workforce shortage signals</h3><span className="dash-status-pill unknown">Synthetic benchmark</span></div>
-      {workforce.length ? <div style={{overflowX:"auto",marginTop:10}}><table className="dash-table"><thead><tr><th>Region</th><th>Staff vacancy</th><th>Burnout index</th><th>ICU occupancy reference</th><th>Average stay</th></tr></thead><tbody>{workforce.map(r=><tr key={r.systemId}><td><strong>{r.systemName}</strong> ({r.iso3})</td><td>{r.latestVacancyPct}%</td><td>{r.latestBurnout}</td><td>{r.latestIcuPct}%</td><td>{r.latestAlosDays} days</td></tr>)}</tbody></table></div> : <p style={{color:"#687364"}}>No Kenya/Nigeria regional workforce benchmark available.</p>}
-      <p style={{fontSize:11,color:"#7b8475",marginBottom:0}}>{SYNTHETIC_FOOTER_LABEL} Vacancy and burnout figures are simulated research indicators, not verified staffing returns.</p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}><h3 style={{ margin: 0 }}>Regional workforce shortage signals</h3><span className="dash-status-pill unknown">Synthetic benchmark</span></div>
+      {workforce.length ? <div style={{ overflowX: "auto", marginTop: 10 }}><table className="dash-table"><thead><tr><th>Region</th><th>Staff vacancy</th><th>Burnout index</th><th>ICU occupancy reference</th><th>Average stay</th></tr></thead><tbody>{workforce.map(r => <tr key={r.systemId}><td><strong>{r.systemName}</strong> ({r.iso3})</td><td>{r.latestVacancyPct}%</td><td>{r.latestBurnout}</td><td>{r.latestIcuPct}%</td><td>{r.latestAlosDays} days</td></tr>)}</tbody></table></div> : <p style={{ color: "#687364" }}>No Kenya/Nigeria regional workforce benchmark available for this account.</p>}
+      <p style={{ fontSize: 11, color: "#7b8475", marginBottom: 0 }}>{SYNTHETIC_FOOTER_LABEL} Vacancy and burnout figures are simulated research indicators, not verified staffing returns.</p>
     </div>
 
-    <div style={panel}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><h3 style={{margin:0}}>Magani medicine stock early warnings</h3><span className="dash-status-pill watch">Facility-reported operational data</span></div>
-      {stockRisk.top.length ? <div style={{overflowX:"auto",marginTop:10}}><table className="dash-table"><thead><tr><th>Facility</th><th>Medicine</th><th>Packs</th><th>Daily usage</th><th>Days remaining</th><th>Risk</th></tr></thead><tbody>{stockRisk.top.map(x=><tr key={x.id}><td>{x.facilityName}</td><td><strong>{x.drugName}</strong></td><td>{x.currentPacks}</td><td>{x.dailyBurn}</td><td>{fmt(x.daysRemaining)}</td><td><span className={`dash-status-pill ${x.status}`}>{x.status}</span></td></tr>)}</tbody></table></div> : <p style={{color:"#687364"}}>No live stock records are currently available in the supervisor view.</p>}
-      <p style={{fontSize:11,color:"#7b8475",marginBottom:0}}>Stock risk comes from Magani's reported commodity balances and existing days-of-stock calculations. Missing or stale reports must be verified before action.</p>
-    </div>
-    <p style={{margin:0,color:"#7b8475",fontSize:11}}>Decision support only. Synthetic benchmarks are not real-world evidence; capacity snapshots are not live bed feeds. Verify current staffing, beds, stock and demand with each facility before reallocating resources or making clinical decisions.</p>
+    <p style={{ margin: 0, color: "#7b8475", fontSize: 11 }}>Decision support only. Stock projections assume constant usage and no incoming deliveries. Capacity reports are snapshots, not live bed feeds. Confirm current stock, staffing and bed availability with each facility before reallocating resources or making clinical decisions.</p>
   </section>;
 };
