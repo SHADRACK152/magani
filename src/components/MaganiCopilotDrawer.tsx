@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import type { MaganiSession } from "../data/sessionStore";
 import { useMaganiStore } from "../data/sharedStore";
 import { loadCachedScorecard } from "../data/syntheticDataset";
 
@@ -6,6 +7,8 @@ interface MaganiCopilotDrawerProps {
   open: boolean;
   onClose: () => void;
   roleLabel: string;
+  session?: MaganiSession | null;
+  dashboardContext?: Record<string, unknown>;
 }
 
 interface CopilotMessage {
@@ -26,6 +29,8 @@ export const MaganiCopilotDrawer: React.FC<MaganiCopilotDrawerProps> = ({
   open,
   onClose,
   roleLabel,
+  session,
+  dashboardContext = {},
 }) => {
   const store = useMaganiStore();
   const [question, setQuestion] = useState("");
@@ -61,34 +66,77 @@ export const MaganiCopilotDrawer: React.FC<MaganiCopilotDrawerProps> = ({
     setLoading(true);
 
     const macro = loadCachedScorecard();
+    const role = session?.organizationType ?? "clinic";
+    const orgId = session?.orgId;
+    const visibleCommodities = store.commodities.filter((item) =>
+      role === "clinic" ? item.facilityOrgCode === orgId :
+      role === "supplier" ? item.supplierOrgCode === orgId : true
+    );
+    const visibleOrders = store.supplierOrders.filter((item) =>
+      role === "clinic" ? item.facilityOrgCode === orgId :
+      role === "supplier" ? item.supplierOrgCode === orgId : true
+    );
+    const visibleTransfers = store.transfers.filter((item) =>
+      role === "clinic" ? item.receivingClinicCode === orgId :
+      role === "supplier" ? false : true
+    );
+    const visibleAnomalies = store.anomalies.filter((item) =>
+      role === "clinic" ? item.facilityOrgCode === orgId :
+      role === "supplier" ? false : true
+    );
+    const visibleContracts = store.contracts.filter((item) =>
+      role === "clinic" ? item.clinicOrgCode === orgId :
+      role === "supplier" ? item.supplierOrgCode === orgId : true
+    );
+    const visibleSuppliers = store.suppliersDirectory.filter((item) =>
+      role === "supplier" ? item.org_code === orgId : true
+    );
     const snapshot = {
-      roleView: roleLabel,
-      simulatedFacilityData: {
-        commoditiesCount: store.commodities.length,
-        criticalItems: store.commodities
-          .filter((c) => c.status === "critical")
-          .slice(0, 10)
-          .map((c) => ({
-            facility: c.facilityName,
-            drug: c.drugName,
-            packs: c.currentPacks,
-            dsr: c.daysRemaining,
-          })),
-        anomaliesPending: store.anomalies.filter((a) => a.status === "Pending").length,
-        transfersPending: store.transfers.filter((t) => t.approvalStatus === "Pending").length,
-        supplierOrdersCount: store.supplierOrders.length,
-        dispatchedOrdersCount: store.supplierOrders.filter((o) => o.dispatched).length,
+      application: "Magani healthcare supply, inventory, continuity and resource coordination platform",
+      userContext: {
+        role,
+        roleView: roleLabel,
+        organisation: session?.organizationName ?? "",
+        organisationCode: orgId ?? "",
+        country: session?.country ?? "",
+        jurisdiction: session?.jurisdiction ?? "",
+        preferredLanguage: session?.language ?? "en",
+        roleConfiguration: session?.roleConfig ?? {},
+      },
+      dashboardContext,
+      facilityAndSupplyData: {
+        commodities: visibleCommodities.slice(0, 100),
+        stockEvents: store.stockEvents.filter((item) =>
+          role === "clinic" ? item.facilityOrgCode === orgId :
+          role === "supplier" ? false : true
+        ).slice(0, 60),
+        forecasts: store.forecasts.filter((item) =>
+          role === "clinic" ? item.facilityOrgCode === orgId : true
+        ).slice(0, 80),
+        anomalies: visibleAnomalies.slice(0, 40),
+        transfers: visibleTransfers.slice(0, 60),
+        supplierOrders: visibleOrders.slice(0, 60),
+        contracts: visibleContracts.slice(0, 40),
+        supplierDirectory: visibleSuppliers.slice(0, 60).map((supplier) => ({
+          code: supplier.org_code,
+          name: supplier.name,
+          country: supplier.country,
+          countyOrState: supplier.county_state,
+          subCountyOrLga: supplier.sub_county_lga,
+          catalogueItemsListed: supplier.catalog_count,
+          facilityReviewCount: supplier.review_count ?? 0,
+          averageRating: supplier.average_rating ?? null,
+          contractedWithThisOrganisation: store.contracts.some((contract) =>
+            role === "clinic"
+              ? contract.clinicOrgCode === orgId && contract.supplierOrgCode === supplier.org_code
+              : contract.supplierOrgCode === supplier.org_code
+          ),
+        })),
+        facilities: store.facilities.slice(0, 80),
+        recentActivities: store.activities.filter((item) => item.role === role).slice(0, 15),
         supplierLeadTimeDays: store.supplierLeadTimeDays,
       },
-      syntheticCaseStudyScorecard: macro
-        ? {
-            countries: macro.counts.countries,
-            regions: macro.counts.systems,
-            ukVsEuWaits: macro.ukVsEuWaits,
-            workforcePeakBurnout: macro.workforcePeakBurnout,
-            kenyaNigeriaRegions: macro.kenyaNigeriaRegions.slice(0, 8),
-          }
-        : null,
+      syntheticCaseStudyData: macro ?? null,
     };
 
     try {
