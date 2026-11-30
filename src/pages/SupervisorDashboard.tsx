@@ -1531,6 +1531,20 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
         roleLabel={`County / LGA Supervisor (${jurisdiction || supervisorName})`}
+        session={session}
+        dashboardContext={{
+          currentSection: activeTab,
+          oversightScope: scope,
+          supervisorOverview: { name: supervisorName, jurisdiction, country: session?.country, supervisedFacilities: totalSupervised },
+          oversightQueue: queue.slice(0, 100),
+          oversightMetrics: { critical: criticalCount, watch: watchCount, unknown: unknownCount, healthy: healthyCount, pendingTransfers: pendingTransfersCount, totalReporting },
+          syntheticCaseStudyScorecard: macro ? {
+            counts: macro.counts,
+            ukVsEuWaits: macro.ukVsEuWaits,
+            workforcePeakBurnout: macro.workforcePeakBurnout,
+            kenyaNigeriaRegions: macro.kenyaNigeriaRegions.slice(0, 12),
+          } : null,
+        }}
       />
     </div>
   );
