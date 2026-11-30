@@ -1381,16 +1381,17 @@ app.post("/api/magani/groq", async (req, res) => {
     }
 
     if (mode === "state_qa") {
-      const { question = "", snapshot = {} } = req.body as {
+      const { question = "", snapshot = {}, conversation = [] } = req.body as {
         question?: string;
         snapshot?: Record<string, unknown>;
+        conversation?: { role: "user" | "assistant"; content: string }[];
       };
       if (!question.trim()) {
         res.status(400).json({ ok: false, error: "Question is required." });
 
         return;
       }
-      const result = await handleStateQa({ question: question.trim(), snapshot });
+      const result = await handleStateQa({ question: question.trim(), snapshot, conversation });
 
       res.json(result);
       return;
