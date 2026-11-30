@@ -112,6 +112,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [contractSigner, setContractSigner] = useState(`${supplierName} Authorised Signatory`);
+  const [contractConsent, setContractConsent] = useState(false);
   const [signingContractId, setSigningContractId] = useState<string | null>(null);
   const [contractActionError, setContractActionError] = useState("");
   const supplierContracts = useMemo(() => store.contracts.filter((contract) => contract.supplierOrgCode === orgId), [store.contracts, orgId]);
@@ -241,6 +242,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const handleSignIncomingContract = async (contractId: string) => {
     const signer = contractSigner.trim();
     if (!signer) { setContractActionError("Enter the authorised signatory name before signing."); return; }
+    if (!contractConsent) { setContractActionError("Confirm that you have reviewed and agree to the supplier relationship terms before signing."); return; }
     setContractActionError("");
     setSigningContractId(contractId);
     try {
@@ -253,6 +255,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
       if (!response.ok || !data.ok) throw new Error(data.error || `Contract signing failed (HTTP ${response.status}).`);
       await store.refreshFromApi(undefined, orgId);
       setContractActionError("");
+      setContractConsent(false);
       setNotificationsOpen(false);
     } catch (error) {
       setContractActionError(error instanceof Error ? error.message : "Could not sign this contract. Please try again.");
@@ -1145,11 +1148,27 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                     </div>
                     <div style={{ color: "#62695f", fontSize: "0.84rem" }}>Clinic signatory: {contract.clinicSignedBy || contract.signedBy || "Not recorded"}{contract.supplierSignedBy ? ` · Supplier signatory: ${contract.supplierSignedBy}` : ""}</div>
                     {contract.status === "Pending Supplier Signature" && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end" }}>
-                        <label style={{ flex: "1 1 220px", fontSize: "0.8rem", color: "#62695f" }}>Your authorised signatory<input className="auth-input" value={contractSigner} onChange={(event) => setContractSigner(event.target.value)} placeholder="Full name of authorised signatory" /></label>
-                        <button type="button" className="btn-dark-pill" disabled={Boolean(signingContractId)} onClick={() => void handleSignIncomingContract(contract.id)}>{signingContractId === contract.id ? "Signing…" : "Review & Sign Contract"}</button>
+                      <div style={{ display: "grid", gap: 10 }}>
+                        <div style={{ background: "#f7f6f1", borderRadius: 10, padding: 12, fontSize: "0.82rem", color: "#555d52", lineHeight: 1.55 }}>
+                          <strong>Supplier relationship terms</strong>
+                          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+                            <li>Keep catalogue, stock quantities and expiry information accurate.</li>
+                            <li>Communicate availability, lead-time changes and delivery delays promptly.</li>
+                            <li>Supply only products that meet applicable quality and regulatory requirements.</li>
+                            <li>Clinic orders, prices, payment terms and delivery schedules remain subject to separately agreed purchase-order terms.</li>
+                          </ul>
+                          <p style={{ margin: "7px 0 0" }}>This records acceptance of the Magani supplier relationship; it does not replace a separately negotiated legal agreement.</p>
+                        </div>
+                        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: "0.82rem", color: "#555d52" }}>
+                          <input type="checkbox" checked={contractConsent} onChange={(event) => setContractConsent(event.target.checked)} />
+                          I have reviewed these terms and am authorised to accept on behalf of this supplier.
+                        </label>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end" }}>
+                          <label style={{ flex: "1 1 220px", fontSize: "0.8rem", color: "#62695f" }}>Your authorised signatory<input className="auth-input" value={contractSigner} onChange={(event) => setContractSigner(event.target.value)} placeholder="Full name of authorised signatory" /></label>
+                          <button type="button" className="btn-dark-pill" disabled={Boolean(signingContractId) || !contractConsent} onClick={() => void handleSignIncomingContract(contract.id)}>{signingContractId === contract.id ? "Signing…" : "Agree & Sign Contract"}</button>
+                        </div>
                       </div>
-                    )}
+                    )}}
                   </article>
                 ))}
               </div>
