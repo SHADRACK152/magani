@@ -123,6 +123,8 @@ export interface SupplierDirectoryEntry {
   sub_county_lga: string;
   contact_person: string;
   catalog_count: number;
+  review_count?: number;
+  average_rating?: number;
 }
 
 export interface SupplierContract {
