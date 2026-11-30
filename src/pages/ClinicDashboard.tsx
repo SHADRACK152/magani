@@ -72,8 +72,12 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   );
 
   const clinicContracts = useMemo(
-    () => store.contracts.filter((c) => c.clinicOrgCode === orgId && c.status === "Active"),
+    () => store.contracts.filter((c) => c.clinicOrgCode === orgId),
     [store.contracts, orgId]
+  );
+  const activeClinicContracts = useMemo(
+    () => clinicContracts.filter((contract) => contract.status === "Active"),
+    [clinicContracts]
   );
 
   const activities = useMemo(
@@ -1197,11 +1201,34 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           <SupplierDirectory
             suppliers={store.suppliersDirectory}
             directoryError={store.suppliersDirectoryError}
-            contractedSupplierCodes={clinicContracts.map((contract) => contract.supplierOrgCode)}
-            reviewEligibleSupplierCodes={Array.from(new Set([...clinicContracts.map((contract) => contract.supplierOrgCode), ...clinicOrders.map((order) => order.supplierOrgCode)]))}
+            contractedSupplierCodes={activeClinicContracts.map((contract) => contract.supplierOrgCode)}
+            reviewEligibleSupplierCodes={Array.from(new Set([...activeClinicContracts.map((contract) => contract.supplierOrgCode), ...clinicOrders.map((order) => order.supplierOrgCode)]))}
             onSignContract={(supplier) => setContractTarget(supplier)}
             onRefresh={() => { void store.refreshFromApi(orgId, undefined); }}
           />
+          <section className="dash-table-card" style={{ marginTop: 18 }}>
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Supplier Contract Status</h2>
+              <button type="button" className="dash-pill-btn" onClick={() => void store.refreshFromApi(orgId, undefined)}>Refresh</button>
+            </div>
+            {clinicContracts.length === 0 ? (
+              <p style={{ padding: "16px 0", fontSize: "0.84rem", color: "#6b7268" }}>No supplier agreements have been created yet.</p>
+            ) : (
+              <table className="dash-table">
+                <thead><tr><th>Supplier</th><th>Clinic Signatory</th><th>Supplier Signatory</th><th>Status</th></tr></thead>
+                <tbody>
+                  {clinicContracts.map((contract) => (
+                    <tr key={contract.id}>
+                      <td><strong>{contract.supplierName}</strong><div style={{ color: "#6b7268", fontSize: "0.76rem" }}>{contract.supplierOrgCode}</div></td>
+                      <td>{contract.clinicSignedBy || contract.signedBy || "—"}</td>
+                      <td>{contract.supplierSignedBy || "Awaiting supplier"}</td>
+                      <td><span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : "Awaiting supplier signature"}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
         )}
       </main>
 
