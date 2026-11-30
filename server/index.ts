@@ -633,7 +633,7 @@ app.post("/api/catalog/bulk", async (req, res) => {
       const unit = String(item.unit || "packs").trim();
       const quantity = Number(item.quantity);
       const expiryDate = String(item.expiryDate || "").trim();
-      const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiryDate)
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(expiryDate)
         && !Number.isNaN(Date.parse(expiryDate))
         && new Date(expiryDate + "T00:00:00Z").toISOString().slice(0, 10) === expiryDate;
       if (!name || name.length > 180 || !Number.isInteger(quantity) || quantity < 0 || !unit || unit.length > 40 || !validDate) {
@@ -656,7 +656,7 @@ app.post("/api/catalog/bulk", async (req, res) => {
         savedItems.push(updated[0]);
         continue;
       }
-      const slug = name.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "MEDICINE";
+      const slug = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "MEDICINE";
       const sku = `${org.org_code}-${slug}`.slice(0, 120);
       const inserted = await sql`
         INSERT INTO supplier_catalog (
