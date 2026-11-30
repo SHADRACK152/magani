@@ -1199,3 +1199,142 @@
     transition: none;
   }
 }
+
+
+/* Magani Copilot — focused, conversational workspace inspired by modern AI chat UIs. */
+.magani-chat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(17, 23, 17, .56);
+  backdrop-filter: blur(7px);
+}
+
+.magani-chat-window {
+  width: min(900px, 100%);
+  height: min(820px, 88vh);
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(226, 229, 221, .9);
+  border-radius: 22px;
+  background: #fff;
+  color: #252a23;
+  box-shadow: 0 28px 90px rgba(13, 20, 13, .28);
+}
+
+.magani-chat-header {
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 22px;
+  border-bottom: 1px solid #eceee8;
+  background: rgba(255,255,255,.96);
+}
+
+.magani-chat-brand,
+.magani-chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.magani-chat-avatar,
+.magani-chat-welcome-icon,
+.magani-chat-message-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: #2c3a2b;
+  color: #fff;
+  font-size: 19px;
+}
+
+.magani-chat-heading { display: flex; flex-direction: column; gap: 4px; }
+.magani-chat-heading strong { color: #20271f; font-size: 15px; font-weight: 750; }
+.magani-chat-heading small { display: flex; align-items: center; gap: 6px; color: #788073; font-size: 11px; }
+.magani-chat-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4c9b62; }
+.magani-chat-model { padding: 7px 10px; border: 1px solid #e9ece5; border-radius: 999px; color: #697264; background: #fafbf9; font-size: 11px; white-space: nowrap; }
+.magani-chat-close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; color: #66705f; font-size: 25px; cursor: pointer; }
+.magani-chat-close:hover { background: #f1f3ee; color: #263225; }
+
+.magani-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+}
+
+.magani-chat-welcome {
+  width: min(660px, calc(100% - 40px));
+  margin: 70px auto 44px;
+  text-align: center;
+}
+.magani-chat-welcome-icon { width: 52px; height: 52px; margin: 0 auto 20px; border-radius: 17px; font-size: 25px; box-shadow: 0 8px 22px rgba(44,58,43,.16); }
+.magani-chat-welcome h2 { margin: 0; color: #242b22; font-size: clamp(22px, 3vw, 29px); line-height: 1.25; letter-spacing: -.04em; font-weight: 700; }
+.magani-chat-welcome > p { max-width: 540px; margin: 12px auto 27px; color: #737b70; font-size: 14px; line-height: 1.65; }
+.magani-chat-suggestions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; text-align: left; }
+.magani-chat-suggestions button { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 15px; border: 1px solid #e8ebe4; border-radius: 13px; background: #fff; color: #465141; font: inherit; font-size: 13px; line-height: 1.45; text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.magani-chat-suggestions button:hover { border-color: #b8c2b1; background: #f8faf6; transform: translateY(-1px); }
+.magani-chat-suggestions button span:last-child { flex: 0 0 auto; color: #8a9483; font-size: 16px; }
+
+.magani-chat-thread { width: min(720px, calc(100% - 40px)); margin: 26px auto 36px; display: flex; flex-direction: column; gap: 27px; }
+.magani-chat-message { display: flex; align-items: flex-start; gap: 12px; }
+.magani-chat-message.user { justify-content: flex-end; }
+.magani-chat-message-avatar { width: 30px; height: 30px; border-radius: 10px; font-size: 15px; }
+.magani-chat-message-body { min-width: 0; max-width: min(88%, 650px); }
+.magani-chat-message.user .magani-chat-message-body { max-width: min(82%, 570px); padding: 12px 16px; border-radius: 17px 17px 5px 17px; background: #f1f3ee; }
+.magani-chat-message-label { margin-bottom: 6px; color: #687263; font-size: 11px; font-weight: 750; letter-spacing: .02em; }
+.magani-chat-message.user .magani-chat-message-label { text-align: right; }
+.magani-chat-message-body p { margin: 0; color: #343b31; font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.magani-chat-source { display: inline-block; margin-top: 10px; color: #899184; font-size: 10px; }
+.magani-chat-typing { display: flex; align-items: center; gap: 5px; min-height: 24px; color: #7a8375; font-size: 12px; }
+.magani-chat-typing i { width: 6px; height: 6px; border-radius: 50%; background: #75836d; animation: magani-chat-bounce 1s infinite ease-in-out; }
+.magani-chat-typing i:nth-child(2) { animation-delay: .12s; }
+.magani-chat-typing i:nth-child(3) { animation-delay: .24s; margin-right: 5px; }
+@keyframes magani-chat-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+.magani-chat-composer-area { padding: 14px 22px 13px; border-top: 1px solid #eff0ec; background: #fff; }
+.magani-chat-composer { width: min(720px, 100%); min-height: 56px; display: flex; align-items: flex-end; gap: 10px; margin: 0 auto; padding: 8px 9px 8px 17px; border: 1px solid #dfe4da; border-radius: 18px; background: #fff; box-shadow: 0 3px 12px rgba(30,40,27,.045); transition: border-color .15s ease, box-shadow .15s ease; }
+.magani-chat-composer:focus-within { border-color: #9eae96; box-shadow: 0 0 0 3px rgba(91,117,78,.10); }
+.magani-chat-composer textarea { flex: 1; min-width: 0; max-height: 150px; resize: vertical; border: 0; outline: 0; padding: 8px 0; background: transparent; color: #293126; font: inherit; font-size: 14px; line-height: 1.5; }
+.magani-chat-composer textarea::placeholder { color: #9aa194; }
+.magani-chat-composer button { flex: 0 0 auto; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 12px; background: #2c3a2b; color: #fff; cursor: pointer; transition: background .15s ease, transform .15s ease; }
+.magani-chat-composer button:hover:not(:disabled) { background: #40543c; transform: translateY(-1px); }
+.magani-chat-composer button:disabled { opacity: .42; cursor: not-allowed; }
+.magani-chat-composer button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.magani-chat-send-spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: magani-chat-spin .7s linear infinite; }
+@keyframes magani-chat-spin { to { transform: rotate(360deg); } }
+.magani-chat-composer-area > p { margin: 9px 0 0; color: #9a9f95; font-size: 10px; line-height: 1.4; text-align: center; }
+
+@media (max-width: 640px) {
+  .magani-chat-backdrop { padding: 0; }
+  .magani-chat-window { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+  .magani-chat-header { min-height: 64px; padding: 10px 14px; }
+  .magani-chat-model { display: none; }
+  .magani-chat-welcome { margin: 48px auto 30px; }
+  .magani-chat-suggestions { grid-template-columns: 1fr; gap: 8px; }
+  .magani-chat-suggestions button { min-height: 54px; }
+  .magani-chat-thread { width: calc(100% - 28px); margin-top: 20px; gap: 22px; }
+  .magani-chat-message-body { max-width: calc(100% - 42px); }
+  .magani-chat-message.user .magani-chat-message-body { max-width: 88%; }
+  .magani-chat-composer-area { padding: 10px 12px max(10px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .magani-chat-suggestions button,
+  .magani-chat-composer button { transition: none; }
+  .magani-chat-typing i,
+  .magani-chat-send-spinner { animation: none; }
+}
