@@ -125,8 +125,10 @@ app.use("/api", (req, res, next) => {
 // Supplier directory endpoint is registered early so it is not affected by
 // legacy route blocks further down this file.
 app.get("/api/suppliers", async (req, res) => {
+  let stage = "database schema initialisation";
   try {
     await ensureSchemaAndSeed();
+    stage = "supplier records query";
     const org = authOrg(req);
     const suppliers = await sql`
       SELECT
