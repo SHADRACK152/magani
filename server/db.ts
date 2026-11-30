@@ -55,8 +55,14 @@ async function initializeSchemaAndSeed(): Promise<void> {
       language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'sw', 'ha')),
       pin_hash TEXT NOT NULL,
       is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+      supplier_lead_time_days INTEGER NOT NULL DEFAULT 10 CHECK (supplier_lead_time_days BETWEEN 1 AND 60),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE organizations
+    ADD COLUMN IF NOT EXISTS supplier_lead_time_days INTEGER NOT NULL DEFAULT 10
   `;
 
   await sql`
