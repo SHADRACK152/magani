@@ -1286,6 +1286,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
       <MaganiCopilotDrawer
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
+        onNavigate={(section) => { const allowed: SupplierTab[] = ["dashboard","queue","dispatches","catalog"]; if (allowed.includes(section as SupplierTab)) setActiveTab(section as SupplierTab); setCopilotOpen(false); }}
         roleLabel={`Medical Supplier (${supplierName})`}
         session={session}
         dashboardContext={{
