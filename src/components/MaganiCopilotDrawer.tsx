@@ -9,6 +9,7 @@ interface MaganiCopilotDrawerProps {
   roleLabel: string;
   session?: MaganiSession | null;
   dashboardContext?: Record<string, unknown>;
+  onNavigate: (section: string) => void;
 }
 
 interface CopilotMessage {
@@ -25,12 +26,29 @@ const SUGGESTED_PROMPTS = [
   "Where should this facility focus its attention today?",
 ];
 
+const SECTION_ALIASES: Record<string, string> = { dashboard: 'dashboard', overview: 'dashboard', inventory: 'inventory', 'inventory-logs': 'inventory', stock: 'inventory', 'patient-continuity': 'patient-continuity', continuity: 'patient-continuity', capacity: 'capacity', 'capacity-monitoring': 'capacity', efficiency: 'efficiency', 'resource-efficiency': 'efficiency', waste: 'efficiency', transfers: 'transfers', transfer: 'transfers', 'transfer-request': 'transfers', suppliers: 'suppliers', supplier: 'suppliers', directory: 'suppliers', queue: 'queue', 'reorder-queue': 'queue', dispatches: 'dispatches', dispatch: 'dispatches', catalog: 'catalog', catalogue: 'catalog', forecasting: 'forecasting', quality: 'quality', scorecard: 'scorecard' };
+function inlineParts(value: string, onNavigate: (section: string) => void, prefix: string): React.ReactNode[] {
+ const re = /\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\((magani:\/\/[^)]+|https?:\/\/[^)]+)\)/g; const parts: React.ReactNode[] = []; let last = 0; let m: RegExpExecArray | null;
+ while ((m = re.exec(value))) { if (m.index > last) parts.push(value.slice(last,m.index)); if (m[1]) parts.push(<strong key={prefix+m.index}>{m[1]}</strong>); else if (m[2]) parts.push(<em key={prefix+m.index}>{m[2]}</em>); else if (m[3] && m[4]) { const label=m[3], href=m[4]; if (href.startsWith('magani://')) { const target=SECTION_ALIASES[href.slice(9).toLowerCase()]; parts.push(target ? <button key={prefix+m.index} type='button' className='magani-chat-feature-link' onClick={()=>onNavigate(target)}>{label} <span aria-hidden='true'>↗</span></button> : label); } else parts.push(<a key={prefix+m.index} href={href} target='_blank' rel='noopener noreferrer'>{label}</a>); } last=re.lastIndex; }
+ if (last<value.length) parts.push(value.slice(last)); return parts;
+}
+function FormattedCopilotAnswer({content,onNavigate}:{content:string;onNavigate:(section:string)=>void}) {
+ const lines=content.replace(/\\\|/g,'|').split('\n'); const blocks:React.ReactNode[]=[]; let i=0;
+ while(i<lines.length){const line=lines[i].trim();if(!line){i++;continue;}
+ if(line.startsWith('|')&&line.endsWith('|')){const raw:string[]=[];while(i<lines.length&&lines[i].trim().startsWith('|')&&lines[i].trim().endsWith('|'))raw.push(lines[i++].trim());const rows=raw.filter(row=>!/^\|[\s|:-]+\|$/.test(row)).map(row=>row.slice(1,-1).split('|').map(cell=>cell.trim()));if(rows.length)blocks.push(<div className='magani-chat-table-wrap' key={'t'+i}><table className='magani-chat-table'><thead><tr>{rows[0].map((cell,j)=><th key={j}>{inlineParts(cell,onNavigate,'th'+j)}</th>)}</tr></thead><tbody>{rows.slice(1).map((row,j)=><tr key={j}>{rows[0].map((_,k)=><td key={k}>{inlineParts(row[k]||'',onNavigate,'td'+j+k)}</td>)}</tr>)}</tbody></table></div>);continue;}
+ const h=line.match(/^#{1,3}\s+(.+)$/);if(h){blocks.push(<h4 className='magani-chat-answer-heading' key={'h'+i}>{inlineParts(h[1],onNavigate,'h'+i)}</h4>);i++;continue;}
+ if(/^[-*]\s+/.test(line)){const items:string[]=[];while(i<lines.length&&/^\s*[-*]\s+/.test(lines[i]))items.push(lines[i++].replace(/^\s*[-*]\s+/,''));blocks.push(<ul className='magani-chat-answer-list' key={'u'+i}>{items.map((item,j)=><li key={j}>{inlineParts(item,onNavigate,'u'+j)}</li>)}</ul>);continue;}
+ if(/^\d+[.)]\s+/.test(line)){const items:string[]=[];while(i<lines.length&&/^\s*\d+[.)]\s+/.test(lines[i]))items.push(lines[i++].replace(/^\s*\d+[.)]\s+/,''));blocks.push(<ol className='magani-chat-answer-list' key={'o'+i}>{items.map((item,j)=><li key={j}>{inlineParts(item,onNavigate,'o'+j)}</li>)}</ol>);continue;}
+ const para=[line];i++;while(i<lines.length&&lines[i].trim()&&!/^#{1,3}\s+/.test(lines[i].trim())&&!/^\s*[-*]\s+/.test(lines[i])&&!/^\s*\d+[.)]\s+/.test(lines[i])&&!(lines[i].trim().startsWith('|')&&lines[i].trim().endsWith('|')))para.push(lines[i++].trim());blocks.push(<p key={'p'+i}>{inlineParts(para.join(' '),onNavigate,'p'+i)}</p>);}
+ return <div className='magani-chat-formatted-answer'>{blocks}</div>;
+}
 export const MaganiCopilotDrawer: React.FC<MaganiCopilotDrawerProps> = ({
   open,
   onClose,
   roleLabel,
   session,
   dashboardContext = {},
+  onNavigate,
 }) => {
   const store = useMaganiStore();
   const [question, setQuestion] = useState("");
@@ -231,7 +249,7 @@ export const MaganiCopilotDrawer: React.FC<MaganiCopilotDrawerProps> = ({
                   {message.role === "assistant" && <span className="magani-chat-message-avatar" aria-hidden="true">✦</span>}
                   <div className="magani-chat-message-body">
                     <div className="magani-chat-message-label">{message.role === "assistant" ? "Magani" : "You"}</div>
-                    <p>{message.content}</p>
+                    {message.role === 'assistant' ? <FormattedCopilotAnswer content={message.content} onNavigate={onNavigate} /> : <p>{message.content}</p>}
                     {message.source && <small className="magani-chat-source">Source: {message.source} · Read-only data</small>}
                   </div>
                 </article>
