@@ -35,7 +35,7 @@ export type AppPage =
   | SubPageId;
 
 function getPageFromHash(): AppPage {
-  const hash = window.location.hash.replace(/^#\/?/, "");
+  const hash = window.location.hash.replace(/^#\/?/, "").split("?")[0];
   if (hash === "auth") return "auth";
   if (hash === "dashboard") return "dashboard";
   if (hash === "supplier-dashboard") return "supplier-dashboard";
