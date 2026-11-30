@@ -86,6 +86,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   );
 
   const avgLeadDays = store.supplierLeadTimeDays;
+  const updateSupplierLeadTime = store.updateSupplierLeadTime;
   const activities = useMemo(
     () =>
       store.activities
@@ -102,8 +103,12 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [dispatchOrderId, setDispatchOrderId] = useState("");
   const [showLeadModal, setShowLeadModal] = useState(false);
   const [leadInput, setLeadInput] = useState(String(avgLeadDays));
+  const [savingLeadTime, setSavingLeadTime] = useState(false);
+  const [leadTimeError, setLeadTimeError] = useState("");
   const [showExpiryModal, setShowExpiryModal] = useState(false);
   const [expirySku, setExpirySku] = useState("");
+  const [flaggingExpiry, setFlaggingExpiry] = useState(false);
+  const [expiryError, setExpiryError] = useState("");
   const [copilotOpen, setCopilotOpen] = useState(false);
 
   // Bulk stock entry: select medicines from Magani's shared medicine list.
@@ -126,6 +131,21 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   useEffect(() => {
     setLeadInput(String(avgLeadDays));
   }, [avgLeadDays]);
+
+  // Hydrate this setting from the supplier account, not only local browser state.
+  useEffect(() => {
+    let active = true;
+    fetch("/api/supplier/lead-time")
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({})) as { ok?: boolean; leadTimeDays?: number; error?: string };
+        if (!response.ok || !data.ok || !Number.isInteger(data.leadTimeDays)) {
+          throw new Error(data.error || "Could not load the saved lead time.");
+        }
+        if (active) updateSupplierLeadTime(data.leadTimeDays as number);
+      })
+      .catch((error) => { if (active) console.error("Supplier lead-time load failed:", error); });
+    return () => { active = false; };
+  }, [orgId, updateSupplierLeadTime]);
 
   useEffect(() => {
     let active = true;
@@ -267,20 +287,25 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   };
 
   const handleExportManifest = () => {
-    const header = "BatchID,Facility,Commodity,RequestedUnits,DepotAvailable,DSR,Status";
-    const rows = queue.map(
-      (q) =>
-        `${q.batchId},"${q.facility}","${q.commodity}",${q.requestedUnits},${q.depotAvailable},${q.facilityDsr},${q.status}`
-    );
-    const csv = [header, ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const csvCell = (value: unknown) => {
+      let text = String(value ?? "");
+      // Neutralise spreadsheet formulas in facility and commodity labels.
+      if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const headers = ["Batch ID", "Facility", "Commodity", "Requested Units", "Depot Available", "Facility Days of Stock", "Lead Time (days)", "Status"];
+    const rows = queue.map((order) => [order.batchId, order.facility, order.commodity, order.requestedUnits, order.depotAvailable, order.facilityDsr, order.leadTimeDays, order.status]);
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "magani-dispatch-manifest.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-    pushActivity("Manifest exported (CSV)");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "magani-" + orgId.toLowerCase() + "-dispatch-manifest-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    pushActivity("Dispatch manifest exported (" + queue.length + " reorder(s))");
   };
 
   const toggleMedicineSelection = (medicine: { name: string; category: string; unit: string }) => {
@@ -308,7 +333,72 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
     }));
   };
 
-  const handleBulkAddCatalog = async (e: React.FormEvent) => {
+  const handleSaveLeadTime = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLeadTimeError("");
+    const days = Number(leadInput);
+    if (!Number.isInteger(days) || days < 1 || days > 60) {
+      setLeadTimeError("Enter a whole number between 1 and 60 days.");
+      return;
+    }
+    setSavingLeadTime(true);
+    try {
+      const response = await fetch("/api/supplier/lead-time", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days }),
+      });
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; leadTimeDays?: number; error?: string };
+      if (!response.ok || !data.ok || !Number.isInteger(data.leadTimeDays)) {
+        throw new Error(data.error || "Lead-time update failed (HTTP " + response.status + ").");
+      }
+      updateSupplierLeadTime(data.leadTimeDays as number);
+      pushActivity("Supplier lead time saved: " + data.leadTimeDays + " days");
+      setShowLeadModal(false);
+    } catch (error) {
+      setLeadTimeError(error instanceof Error ? error.message : "Could not save the lead time. Please try again.");
+    } finally {
+      setSavingLeadTime(false);
+    }
+  };
+
+  const handleFlagNearExpiry = async () => {
+    const targetSku = expirySku || catalog[0]?.sku || "";
+    const target = catalog.find((item) => item.sku === targetSku);
+    if (!target) { setExpiryError("Choose a catalogue item to flag."); return; }
+    const catalogId = Number(target.id);
+    if (!Number.isInteger(catalogId) || catalogId < 1) {
+      setExpiryError("This catalogue item has no valid database ID. Refresh the catalogue and try again.");
+      return;
+    }
+    setExpiryError("");
+    setFlaggingExpiry(true);
+    try {
+      const response = await fetch("/api/catalog/" + catalogId + "/flag-expiry", { method: "PATCH" });
+      const data = await response.json().catch(() => ({})) as {
+        ok?: boolean; error?: string;
+        item?: { id: number; sku: string; name: string; category: string; depot_stock: number; unit: string; nearest_expiry: string; expiry_risk: "critical" | "watch" | "healthy" };
+      };
+      if (!response.ok || !data.ok || !data.item) {
+        throw new Error(data.error || "Could not flag this stock (HTTP " + response.status + ").");
+      }
+      const updated: CatalogItem = {
+        id: String(data.item.id), sku: data.item.sku, name: data.item.name,
+        category: data.item.category, depotStock: data.item.depot_stock,
+        unit: data.item.unit, nearestExpiry: data.item.nearest_expiry || "—",
+        expiryRisk: data.item.expiry_risk,
+      };
+      setCatalog((current) => current.map((item) => item.id === updated.id ? updated : item));
+      pushActivity("Short-dated stock flagged for priority review (" + updated.name + ")");
+      setShowExpiryModal(false);
+    } catch (error) {
+      setExpiryError(error instanceof Error ? error.message : "Could not flag this stock. Please try again.");
+    } finally {
+      setFlaggingExpiry(false);
+    }
+  };
+
+    const handleBulkAddCatalog = async (e: React.FormEvent) => {
     e.preventDefault();
     setCatalogEntryError("");
     if (selectedMedicineNames.length === 0) {
@@ -1255,26 +1345,19 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 Close
               </button>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const val = Number(leadInput);
-                if (!Number.isFinite(val) || val < 1) return;
-                store.updateSupplierLeadTime(val);
-                setShowLeadModal(false);
-              }}
-              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-            >
+            <form onSubmit={handleSaveLeadTime} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <input
                 type="number"
                 min={1}
                 max={60}
+                required
                 className="auth-input"
                 value={leadInput}
                 onChange={(e) => setLeadInput(e.target.value)}
               />
-              <button type="submit" className="btn-dark-pill">
-                Save Lead Time
+              {leadTimeError && <p role="alert" style={{ margin: 0, color: "#a33", fontSize: "0.82rem" }}>{leadTimeError}</p>}
+              <button type="submit" className="btn-dark-pill" disabled={savingLeadTime}>
+                {savingLeadTime ? "Saving…" : "Save Lead Time"}
               </button>
             </form>
           </div>
@@ -1318,21 +1401,12 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  className="btn-dark-pill"
-                  onClick={() => {
-                    const targetSku = expirySku || catalog[0].sku;
-                    setCatalog((prev) =>
-                      prev.map((c) =>
-                        c.sku === targetSku ? { ...c, expiryRisk: "critical" } : c
-                      )
-                    );
-                    pushActivity(`Short-dated stock flagged (${targetSku})`);
-                    setShowExpiryModal(false);
-                  }}
-                >
-                  Flag for Priority Redistribution
+                <p style={{ margin: "8px 0", fontSize: "0.8rem", color: "#62695f" }}>
+                  This marks the selected catalogue item as critical for priority review. It does not automatically dispatch or transfer stock.
+                </p>
+                {expiryError && <p role="alert" style={{ margin: 0, color: "#a33", fontSize: "0.82rem" }}>{expiryError}</p>}
+                <button type="button" className="btn-dark-pill" onClick={handleFlagNearExpiry} disabled={flaggingExpiry}>
+                  {flaggingExpiry ? "Flagging…" : "Flag for Priority Review"}
                 </button>
               </>
             )}
