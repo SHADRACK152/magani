@@ -147,6 +147,7 @@ export const MaganiCopilotDrawer: React.FC<MaganiCopilotDrawerProps> = ({
           mode: "state_qa",
           question: submittedQuestion,
           snapshot,
+          conversation: messages.slice(-8).map(({ role, content }) => ({ role, content })),
         }),
       });
       if (res.ok) {
