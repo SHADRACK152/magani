@@ -88,8 +88,8 @@ export const TRANSLATIONS: Record<LanguageCode, PageTranslation> = {
     hero: {
       metaLeft: "01 / PREDICT & PRESERVE",
       metaRight: "RURAL DISPENSARIES",
-      titleLine1: "Better healthcare coordination starts",
-      titleLine2: "with a clearer view of resources.",
+      titleLine1: "Better healthcare coordination",
+      titleLine2: "starts with a clearer view of resources.",
       cta: "Explore Magani",
     },
     focus: {
