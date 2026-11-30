@@ -18,6 +18,7 @@ type CapacityReport = {
   average_wait_minutes: number;
   updated_at: string;
 };
+type CapacityHistory = CapacityReport & { recorded_at: string };
 type Props = { session: MaganiSession | null };
 type Horizon = "30" | "90";
 const panel: React.CSSProperties = { background: "#fff", border: "1px solid #e6e7df", borderRadius: 14, padding: 16 };
@@ -33,6 +34,7 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
   const store = useMaganiStore();
   const [macro, setMacro] = useState<MacroScorecardAnalytics | null>(() => loadCachedScorecard());
   const [reports, setReports] = useState<CapacityReport[]>([]);
+  const [capacityHistory, setCapacityHistory] = useState<CapacityHistory[]>([]);
   const [capacityLoading, setCapacityLoading] = useState(true);
   const [macroLoading, setMacroLoading] = useState(true);
   const [capacityError, setCapacityError] = useState("");
@@ -58,7 +60,10 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
         const response = await fetch("/api/capacity");
         const data = await response.json();
         if (!response.ok || !data.ok) throw new Error(data.error || "Capacity reports could not be loaded.");
-        if (active) setReports(Array.isArray(data.reports) ? data.reports : []);
+        if (active) {
+          setReports(Array.isArray(data.reports) ? data.reports : []);
+          setCapacityHistory(Array.isArray(data.history) ? data.history : []);
+        }
       } catch (error) {
         if (active) setCapacityError(error instanceof Error ? error.message : "Capacity reports unavailable.");
       } finally {
@@ -121,6 +126,45 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
     return age === null || age > 24;
   }).length;
 
+  // Linear trend from saved facility snapshots; only calculate when observations span at least one day.
+  const capacityOutlook = useMemo(() => {
+    const byFacility = new Map<string, CapacityHistory[]>();
+    for (const point of capacityHistory) {
+      const list = byFacility.get(point.facility_org_code) || [];
+      list.push(point);
+      byFacility.set(point.facility_org_code, list);
+    }
+    return reports.map(report => {
+      const points = (byFacility.get(report.facility_org_code) || [])
+        .filter(point => Number.isFinite(new Date(point.recorded_at).getTime()))
+        .sort((a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime());
+      const first = points[0];
+      const last = points[points.length - 1];
+      const firstPct = first ? pct(number(first.occupied_icu_beds), number(first.total_icu_beds)) : null;
+      const lastPct = last ? pct(number(last.occupied_icu_beds), number(last.total_icu_beds)) : null;
+      const spanDays = first && last
+        ? (new Date(last.recorded_at).getTime() - new Date(first.recorded_at).getTime()) / 86_400_000
+        : 0;
+      const usable = points.length >= 2 && spanDays >= 1 && firstPct !== null && lastPct !== null;
+      const dailyChange = usable ? (lastPct! - firstPct!) / spanDays : null;
+      const current = pct(number(report.occupied_icu_beds), number(report.total_icu_beds));
+      const project = (days: number) => usable && current !== null
+        ? Math.max(0, Math.min(100, current + dailyChange! * days))
+        : null;
+      return {
+        code: report.facility_org_code,
+        name: report.facility_name,
+        observations: points.length,
+        current,
+        in30: project(30),
+        in90: project(90),
+        direction: dailyChange === null ? "Insufficient history"
+          : dailyChange > 0.05 ? "Rising"
+          : dailyChange < -0.05 ? "Falling" : "Stable",
+      };
+    });
+  }, [capacityHistory, reports]);
+
   return <section style={{ display: "grid", gap: 16, paddingBottom: 28 }}>
     <div style={{ ...panel, background: "linear-gradient(120deg,#f0f4eb,#fbfaf5)" }}>
       <div style={{ color: "#66745e", fontSize: 11, letterSpacing: 1.2, fontWeight: 750 }}>PLANNING & EARLY WARNING</div>
@@ -153,6 +197,11 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
         <td><span className={`dash-status-pill ${item.risk === "Covered for horizon" ? "healthy" : item.risk === "Needs verification" ? "unknown" : "critical"}`}>{item.risk}</span></td>
       </tr>)}</tbody></table></div> : <p style={{ color: "#687364" }}>No facility stock records are available in this view yet.</p>}
       <p style={{ margin: 0, color: "#7b8475", fontSize: 11 }}>{stockSummary.covered} records remain above zero at the selected horizon · {stockSummary.depleted} estimated to deplete before then · {stockSummary.unverified} need a verified count or daily-use value. This is a straight-line projection, not a probabilistic model.</p>
+    </div>
+
+    <div style={{ ...panel, display: "grid", gap: 12 }}>
+      <div><h3 style={{ margin: 0 }}>Capacity trend outlook</h3><p style={{ margin: "4px 0 0", color: "#687364", fontSize: 12 }}>Straight-line ICU occupancy projection based on saved reports for each facility. At least two observations spanning one day are required; this is a planning signal, not a validated predictive model.</p></div>
+      {capacityOutlook.length ? <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Facility</th><th>Observations</th><th>Current ICU</th><th>30-day outlook</th><th>90-day outlook</th><th>Trend</th></tr></thead><tbody>{capacityOutlook.map(item => <tr key={item.code}><td><strong>{item.name}</strong></td><td>{item.observations}</td><td>{item.current === null ? "—" : `${item.current}%`}</td><td>{item.in30 === null ? "Need more history" : `${fmt(item.in30)}%`}</td><td>{item.in90 === null ? "Need more history" : `${fmt(item.in90)}%`}</td><td>{item.direction}</td></tr>)}</tbody></table></div> : <p style={{ margin: 0, color: "#687364" }}>No facility capacity history is available yet. New reports will begin building the trend.</p>}
     </div>
 
     <div style={{ ...panel, display: "grid", gap: 12 }}>
