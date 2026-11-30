@@ -118,6 +118,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   );
   const [typoSuggestion, setTypoSuggestion] = useState<number | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   // Free-text SMS / Field Note staged draft parser (Groq + deterministic fallback)
   const [smsNote, setSmsNote] = useState("");
@@ -496,14 +497,14 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
           <div className="dash-nav-right">
             <GlobalSearch role="clinic" orgCode={orgId} />
-            <button
-              type="button"
-              className="dash-icon-btn"
-              aria-label="View critical alerts"
-              onClick={() => {
-                if (alerts[0]) setSelectedAlert(alerts[0]);
-              }}
-            >
+            <div className="dash-notification-wrap">
+              <button
+                type="button"
+                className="dash-icon-btn"
+                aria-label="Open notifications"
+                aria-expanded={notificationsOpen}
+                onClick={() => setNotificationsOpen((open) => !open)}
+              >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path
                   d="M4 6.5a4 4 0 118 0c0 2.5 1 3.8 1.5 4.5H2.5C3 10.3 4 9 4 6.5z"
@@ -513,16 +514,54 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                 />
                 <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
-              {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
-            </button>
-
-            <button
-              type="button"
-              className="dash-pill-btn"
-              onClick={() => setCopilotOpen(true)}
-            >
-              Ask Copilot
-            </button>
+              {(criticalCount + watchCount + pendingTransfersCount) > 0 && (
+                <span className="dash-bell-count" aria-label={`${criticalCount + watchCount + pendingTransfersCount} notifications`}>
+                  {criticalCount + watchCount + pendingTransfersCount > 9 ? "9+" : criticalCount + watchCount + pendingTransfersCount}
+                </span>
+              )}
+              </button>
+              {notificationsOpen && (
+                <section className="dash-notification-panel" aria-label="Notifications">
+                  <div className="dash-notification-head">
+                    <div>
+                      <strong>Notifications</strong>
+                      <span>{criticalCount + watchCount + pendingTransfersCount} items need attention</span>
+                    </div>
+                    <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications">×</button>
+                  </div>
+                  <div className="dash-notification-list">
+                    {alerts.filter((item) => item.status === "critical" || item.status === "watch" || item.status === "unknown").slice(0, 8).map((item) => (
+                      <button key={item.id} type="button" className="dash-notification-item" onClick={() => { setSelectedAlert(item); setNotificationsOpen(false); }}>
+                        <span className={`dash-notification-mark ${item.status}`}>{item.status === "critical" ? "!" : item.status === "watch" ? "•" : "?"}</span>
+                        <span className="dash-notification-copy">
+                          <strong>{item.drugName}</strong>
+                          <span>{item.status === "critical" ? "Critical stock level" : item.status === "watch" ? "Stock running low" : "Stock status needs review"} · {item.daysRemaining} days remaining</span>
+                        </span>
+                        <span className="dash-notification-chevron">›</span>
+                      </button>
+                    ))}
+                    {transfers.filter((item) => item.approvalStatus === "Pending").slice(0, 4).map((item) => (
+                      <button key={item.id} type="button" className="dash-notification-item" onClick={() => { setActiveTab("transfers"); setNotificationsOpen(false); }}>
+                        <span className="dash-notification-mark transfer">↗</span>
+                        <span className="dash-notification-copy">
+                          <strong>Transfer request pending</strong>
+                          <span>{item.commodity} · {item.packsCount} packs requested</span>
+                        </span>
+                        <span className="dash-notification-chevron">›</span>
+                      </button>
+                    ))}
+                    {criticalCount + watchCount + pendingTransfersCount === 0 && (
+                      <div className="dash-notification-empty">
+                        <span>✓</span>
+                        <strong>You're all caught up</strong>
+                        <small>No new stock alerts or pending transfers.</small>
+                      </div>
+                    )}
+                  </div>
+                  <div className="dash-notification-foot">Live facility alerts · Updated with dashboard data</div>
+                </section>
+              )}
+            </div>
 
             <button
               type="button"
@@ -1690,6 +1729,11 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           </div>
         </div>
       )}
+      <button type="button" className="magani-copilot-fab" onClick={() => setCopilotOpen(true)} aria-label="Chat with Magani Copilot" title="Chat with Magani Copilot">
+        <span className="magani-copilot-fab-icon" aria-hidden="true">✦</span>
+        <span className="magani-copilot-fab-label">Magani</span>
+        <span className="magani-copilot-fab-pulse" aria-hidden="true" />
+      </button>
       <MaganiCopilotDrawer
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
