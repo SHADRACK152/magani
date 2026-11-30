@@ -106,14 +106,14 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [expirySku, setExpirySku] = useState("");
   const [copilotOpen, setCopilotOpen] = useState(false);
 
-  // Add catalog item modal
+  // Bulk stock entry: select medicines from Magani's shared medicine list.
   const [showAddCatalogModal, setShowAddCatalogModal] = useState(false);
-  const [newSku, setNewSku] = useState("");
-  const [newCommodityName, setNewCommodityName] = useState("");
-  const [newCommodityCat, setNewCommodityCat] = useState<string>("Antimal.");
-  const [newDepotStock, setNewDepotStock] = useState("");
-  const [newUnit, setNewUnit] = useState("packs");
-  const [newExpiry, setNewExpiry] = useState("");
+  const [medicineOptions, setMedicineOptions] = useState<{ name: string; category: string; unit: string }[]>([]);
+  const [medicineSearch, setMedicineSearch] = useState("");
+  const [selectedMedicineNames, setSelectedMedicineNames] = useState<string[]>([]);
+  const [stockDrafts, setStockDrafts] = useState<Record<string, { quantity: string; unit: string; expiryDate: string }>>({});
+  const [savingBulkStock, setSavingBulkStock] = useState(false);
+  const [catalogEntryError, setCatalogEntryError] = useState("");
 
   useEffect(() => {
     localStorage.setItem(
@@ -131,7 +131,17 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
     const syncFromApi = async () => {
       await store.refreshFromApi(undefined, orgId);
       try {
-        const catRes = await fetch(`/api/catalog?supplierOrgCode=${encodeURIComponent(orgId)}`);
+        const [catRes, medicineRes] = await Promise.all([
+          fetch(`/api/catalog?supplierOrgCode=${encodeURIComponent(orgId)}`),
+          fetch("/api/catalog/medicine-options"),
+        ]);
+        if (medicineRes.ok) {
+          const medicineData = await medicineRes.json() as {
+            ok?: boolean;
+            items?: { name: string; category: string; unit: string }[];
+          };
+          if (active && medicineData.ok && medicineData.items) setMedicineOptions(medicineData.items);
+        }
         if (catRes.ok) {
           const catData = (await catRes.json()) as {
             ok?: boolean;
@@ -183,6 +193,13 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         );
     return showAllQueue ? list : list.slice(0, 4);
   }, [queue, searchQuery, showAllQueue]);
+
+  const filteredMedicineOptions = useMemo(() => {
+    const query = medicineSearch.trim().toLowerCase();
+    return medicineOptions.filter((item) =>
+      !query || item.name.toLowerCase().includes(query) || item.category.toLowerCase().includes(query)
+    );
+  }, [medicineOptions, medicineSearch]);
 
   const criticalCount = queue.filter((q) => q.status === "critical").length;
   const watchCount = queue.filter((q) => q.status === "watch").length;
@@ -256,52 +273,86 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
     pushActivity("Manifest exported (CSV)");
   };
 
-  const handleAddCatalog = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const stock = Number(newDepotStock);
-    if (!newSku.trim() || !newCommodityName.trim() || !Number.isFinite(stock) || stock < 0) return;
-
-    let createdId = `cat-${Date.now()}`;
-    try {
-      const res = await fetch("/api/catalog", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sku: newSku.trim().toUpperCase(),
-          name: newCommodityName.trim(),
-          category: newCommodityCat,
-          depotStock: stock,
-          unit: newUnit.trim() || "packs",
-          nearestExpiry: newExpiry.trim(),
-          supplierOrgCode: orgId,
-          supplierName,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json() as { ok?: boolean; item?: { id: number } };
-        if (data.item?.id) createdId = String(data.item.id);
+  const toggleMedicineSelection = (medicine: { name: string; category: string; unit: string }) => {
+    setSelectedMedicineNames((current) => {
+      if (current.includes(medicine.name)) {
+        setStockDrafts((drafts) => {
+          const next = { ...drafts };
+          delete next[medicine.name];
+          return next;
+        });
+        return current.filter((name) => name !== medicine.name);
       }
-    } catch {
-      // fallback to local id
+      setStockDrafts((drafts) => ({
+        ...drafts,
+        [medicine.name]: drafts[medicine.name] || { quantity: "", unit: medicine.unit || "packs", expiryDate: "" },
+      }));
+      return [...current, medicine.name];
+    });
+  };
+
+  const updateStockDraft = (name: string, field: "quantity" | "unit" | "expiryDate", value: string) => {
+    setStockDrafts((current) => ({
+      ...current,
+      [name]: { ...(current[name] || { quantity: "", unit: "packs", expiryDate: "" }), [field]: value },
+    }));
+  };
+
+  const handleBulkAddCatalog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatalogEntryError("");
+    if (selectedMedicineNames.length === 0) {
+      setCatalogEntryError("Select at least one medicine.");
+      return;
+    }
+    const items = selectedMedicineNames.map((name) => {
+      const medicine = medicineOptions.find((option) => option.name === name);
+      const draft = stockDrafts[name];
+      return {
+        name,
+        category: medicine?.category || "Other",
+        quantity: Number(draft?.quantity),
+        unit: draft?.unit?.trim() || medicine?.unit || "packs",
+        expiryDate: draft?.expiryDate || "",
+      };
+    });
+    if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 0 || !item.expiryDate)) {
+      setCatalogEntryError("Enter a whole-number quantity and expiry date for every selected medicine.");
+      return;
     }
 
-    const item: CatalogItem = {
-      id: createdId,
-      sku: newSku.trim().toUpperCase(),
-      name: newCommodityName.trim(),
-      category: newCommodityCat,
-      depotStock: stock,
-      unit: newUnit.trim() || "packs",
-      nearestExpiry: newExpiry.trim() || "—",
-      expiryRisk: "healthy",
-    };
-    setCatalog((prev) => [item, ...prev]);
-    pushActivity(`Catalog item added (${item.sku})`);
-    setNewSku("");
-    setNewCommodityName("");
-    setNewDepotStock("");
-    setNewExpiry("");
-    setShowAddCatalogModal(false);
+    setSavingBulkStock(true);
+    try {
+      const response = await fetch("/api/catalog/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const data = await response.json() as {
+        ok?: boolean; error?: string;
+        items?: { id: number; sku: string; name: string; category: string; depot_stock: number; unit: string; nearest_expiry: string; expiry_risk: "critical" | "watch" | "healthy" }[];
+      };
+      if (!response.ok || !data.ok || !data.items) throw new Error(data.error || "Magani could not save the stock entries.");
+      const savedItems: CatalogItem[] = data.items.map((item) => ({
+        id: String(item.id), sku: item.sku, name: item.name, category: item.category,
+        depotStock: item.depot_stock, unit: item.unit, nearestExpiry: item.nearest_expiry || "—",
+        expiryRisk: item.expiry_risk,
+      }));
+      setCatalog((current) => {
+        const updated = new Map(current.map((item) => [item.id, item]));
+        savedItems.forEach((item) => updated.set(item.id, item));
+        return Array.from(updated.values());
+      });
+      pushActivity(`Stock updated for ${savedItems.length} medicine(s)`);
+      setSelectedMedicineNames([]);
+      setStockDrafts({});
+      setMedicineSearch("");
+      setShowAddCatalogModal(false);
+    } catch (error) {
+      setCatalogEntryError(error instanceof Error ? error.message : "Unable to save stock. Please try again.");
+    } finally {
+      setSavingBulkStock(false);
+    }
   };
 
   return (
@@ -1047,83 +1098,70 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         </div>
       )}
 
-      {/* ADD CATALOG MODAL */}
+      {/* BULK ADD STOCK MODAL */}
       {showAddCatalogModal && (
-        <div
-          className="dash-modal-center"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAddCatalogModal(false);
-          }}
-        >
-          <div className="dash-modal-card" role="dialog" aria-modal="true" aria-label="Add Depot Stock">
+        <div className="dash-modal-center" role="presentation" onClick={(e) => {
+          if (e.target === e.currentTarget && !savingBulkStock) setShowAddCatalogModal(false);
+        }}>
+          <div className="dash-modal-card" role="dialog" aria-modal="true" aria-label="Add medicine stock"
+            style={{ width: "min(760px, calc(100vw - 28px))", maxHeight: "90vh", overflowY: "auto" }}>
             <div className="dash-panel-head">
-              <h2 className="dash-panel-title">Add Depot Commodity</h2>
-              <button
-                type="button"
-                className="dash-pill-btn"
-                onClick={() => setShowAddCatalogModal(false)}
-              >
-                Close
-              </button>
-            </div>
-            <form
-              onSubmit={handleAddCatalog}
-              style={{ display: "flex", flexDirection: "column", gap: "10px" }}
-            >
-              <input
-                type="text"
-                required
-                className="auth-input"
-                placeholder="Batch / SKU (e.g. KEM-AL-204)"
-                value={newSku}
-                onChange={(e) => setNewSku(e.target.value)}
-              />
-              <input
-                type="text"
-                required
-                className="auth-input"
-                placeholder="Commodity Name"
-                value={newCommodityName}
-                onChange={(e) => setNewCommodityName(e.target.value)}
-              />
-              <select
-                className="auth-input auth-select"
-                value={newCommodityCat}
-                onChange={(e) => setNewCommodityCat(e.target.value)}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                <input
-                  type="number"
-                  min={0}
-                  required
-                  className="auth-input"
-                  placeholder="Quantity"
-                  value={newDepotStock}
-                  onChange={(e) => setNewDepotStock(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="auth-input"
-                  placeholder="Unit (packs/vials)"
-                  value={newUnit}
-                  onChange={(e) => setNewUnit(e.target.value)}
-                />
+              <div>
+                <h2 className="dash-panel-title">Add medicine stock</h2>
+                <p style={{ margin: "5px 0 0", color: "#687064", fontSize: "0.82rem" }}>
+                  Select every medicine you carry, then enter its quantity and expiry date.
+                </p>
               </div>
-              <input
-                type="date"
-                required
-                className="auth-input"
-                aria-label="Medicine expiry date"
-                value={newExpiry}
-                onChange={(e) => setNewExpiry(e.target.value)}
-              />
-              <button type="submit" className="btn-dark-pill">
-                Save to Catalog
+              <button type="button" className="dash-pill-btn" disabled={savingBulkStock} onClick={() => setShowAddCatalogModal(false)}>Close</button>
+            </div>
+            <form onSubmit={handleBulkAddCatalog} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <input type="search" className="auth-input" placeholder="Search medicines by name or category..."
+                aria-label="Search medicine catalogue" value={medicineSearch} onChange={(e) => setMedicineSearch(e.target.value)} />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", fontSize: "0.82rem" }}>
+                <strong>Available medicines ({medicineOptions.length})</strong>
+                <span style={{ color: "#687064" }}>{selectedMedicineNames.length} selected</span>
+              </div>
+              <div style={{ maxHeight: "230px", overflowY: "auto", border: "1px solid #e4e5dc", borderRadius: "12px", padding: "6px 12px" }}>
+                {filteredMedicineOptions.length === 0 ? (
+                  <p style={{ padding: "12px", color: "#687064", fontSize: "0.84rem" }}>
+                    No matching medicine found. Ask your Magani administrator to add it to the shared medicine list.
+                  </p>
+                ) : filteredMedicineOptions.map((medicine) => (
+                  <label key={medicine.name} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "9px 2px", borderBottom: "1px solid #f0f0e9", cursor: "pointer" }}>
+                    <input type="checkbox" checked={selectedMedicineNames.includes(medicine.name)} onChange={() => toggleMedicineSelection(medicine)} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <strong style={{ display: "block", fontSize: "0.86rem" }}>{medicine.name}</strong>
+                      <span style={{ display: "block", color: "#73796f", fontSize: "0.75rem" }}>{medicine.category}</span>
+                    </span>
+                    <span style={{ color: "#73796f", fontSize: "0.76rem" }}>{medicine.unit}</span>
+                  </label>
+                ))}
+              </div>
+              {selectedMedicineNames.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <strong style={{ fontSize: "0.9rem" }}>Stock details</strong>
+                  {selectedMedicineNames.map((name) => {
+                    const draft = stockDrafts[name] || { quantity: "", unit: "packs", expiryDate: "" };
+                    return (
+                      <div key={name} style={{ border: "1px solid #e4e5dc", borderRadius: "12px", padding: "12px", display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) minmax(130px, 1fr)", gap: "9px", alignItems: "end" }}>
+                        <strong style={{ fontSize: "0.82rem", lineHeight: 1.35 }}>{name}</strong>
+                        <label style={{ fontSize: "0.72rem", color: "#687064" }}>Quantity
+                          <input type="number" min="0" step="1" required className="auth-input" style={{ marginTop: "4px" }} value={draft.quantity} onChange={(e) => updateStockDraft(name, "quantity", e.target.value)} />
+                        </label>
+                        <label style={{ fontSize: "0.72rem", color: "#687064" }}>Unit
+                          <input type="text" required className="auth-input" style={{ marginTop: "4px" }} value={draft.unit} onChange={(e) => updateStockDraft(name, "unit", e.target.value)} />
+                        </label>
+                        <label style={{ fontSize: "0.72rem", color: "#687064" }}>Nearest expiry
+                          <input type="date" required className="auth-input" style={{ marginTop: "4px" }} value={draft.expiryDate} onChange={(e) => updateStockDraft(name, "expiryDate", e.target.value)} />
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {catalogEntryError && <p role="alert" style={{ margin: 0, color: "#b42318", fontSize: "0.82rem" }}>{catalogEntryError}</p>}
+              <button type="submit" className="btn-dark-pill" disabled={savingBulkStock || selectedMedicineNames.length === 0}>
+                {savingBulkStock ? "Saving stock..." : `Add stock for ${selectedMedicineNames.length} selected medicine(s)`}
               </button>
             </form>
           </div>
