@@ -229,7 +229,11 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   useEffect(() => {
     void store.refreshFromApi(orgId, undefined);
     void fetchSupplierCatalog();
-  }, [orgId]);
+    const timer = window.setInterval(() => {
+      void store.refreshFromApi(orgId, undefined);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [orgId, store.refreshFromApi]);
 
   useEffect(() => {
     setLeadTimeInput(String(store.supplierLeadTimeDays));
