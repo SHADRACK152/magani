@@ -42,7 +42,11 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
 
   const store = useMaganiStore();
 
-  const [activeTab, setActiveTab] = useState<DashTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<DashTab>(() => {
+    const requested = new URLSearchParams(window.location.hash.split("?")[1] || "").get("tab");
+    const allowed = ["dashboard", "inventory", "patient-continuity", "capacity", "transfers", "suppliers", "efficiency"] as DashTab[];
+    return allowed.includes(requested as DashTab) ? requested as DashTab : "dashboard";
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [isOffline, setIsOffline] = useState(false);
   const [range, setRange] = useState<RangeKey>("This week");
