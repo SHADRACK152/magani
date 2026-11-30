@@ -339,9 +339,13 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         expiryRisk: item.expiry_risk,
       }));
       setCatalog((current) => {
-        const updated = new Map(current.map((item) => [item.id, item]));
-        savedItems.forEach((item) => updated.set(item.id, item));
-        return Array.from(updated.values());
+        const updated = [...current];
+        savedItems.forEach((item) => {
+          const index = updated.findIndex((existing) => existing.id === item.id);
+          if (index >= 0) updated[index] = item;
+          else updated.unshift(item);
+        });
+        return updated;
       });
       pushActivity(`Stock updated for ${savedItems.length} medicine(s)`);
       setSelectedMedicineNames([]);
