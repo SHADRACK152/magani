@@ -1287,6 +1287,16 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
         roleLabel={`Medical Supplier (${supplierName})`}
+        session={session}
+        dashboardContext={{
+          currentSection: activeTab,
+          supplierOverview: { name: supplierName, code: orgId, jurisdiction, country: session?.country, averageLeadTimeDays: avgLeadDays },
+          incomingOrderQueue: queue.slice(0, 80),
+          supplierCatalogue: catalog.slice(0, 100),
+          dispatchRecords: dispatches.slice(0, 80),
+          orderMetrics: { total: totalOrders, critical: criticalCount, ready: readyCount, watch: watchCount },
+          recentSupplierActivity: activities,
+        }}
       />
     </div>
   );
