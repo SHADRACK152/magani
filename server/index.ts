@@ -122,38 +122,6 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
-// Supplier directory endpoint is registered early so it is not affected by
-// legacy route blocks further down this file.
-app.get("/api/suppliers", async (req, res) => {
-  let stage = "database schema initialisation";
-  try {
-    await ensureSchemaAndSeed();
-    stage = "supplier records query";
-    const org = authOrg(req);
-    const suppliers = await sql`
-      SELECT
-        o.org_code, o.name, o.registry_code, o.country, o.county_state,
-        o.sub_county_lga, o.contact_person, o.created_at,
-        (SELECT COUNT(*)::int FROM supplier_catalog c WHERE c.supplier_org_code = o.org_code) AS catalog_count,
-        (SELECT COUNT(*)::int FROM supplier_reviews r WHERE r.supplier_org_code = o.org_code) AS review_count,
-        (SELECT ROUND(AVG(r.overall_rating)::numeric, 1) FROM supplier_reviews r WHERE r.supplier_org_code = o.org_code) AS average_rating
-      FROM organizations o
-      WHERE LOWER(BTRIM(o.org_type)) = 'supplier'
-        AND (${org.org_type} <> 'supplier' OR o.org_code = ${org.org_code})
-      ORDER BY o.name ASC
-    `;
-    return res.json({ ok: true, suppliers });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    console.error("Supplier directory API error:", detail);
-    return res.status(500).json({
-      ok: false,
-      error: "Supplier directory database request failed.",
-      detail: detail.slice(0, 500),
-    });
-  }
-});
-
 app.use("/api/patient-continuity", patientContinuityRouter);
 app.use("/api/capacity", capacityRouter);
 app.use("/api/resource-efficiency", resourceEfficiencyRouter);
