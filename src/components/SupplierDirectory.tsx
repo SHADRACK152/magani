@@ -18,6 +18,7 @@ interface SupplierProfileData {
 
 interface Props {
   suppliers: SupplierDirectoryEntry[];
+  directoryError?: string;
   contractedSupplierCodes: string[];
   reviewEligibleSupplierCodes: string[];
   onSignContract: (supplier: SupplierDirectoryEntry) => void;
@@ -27,7 +28,7 @@ interface Props {
 const cardStyle: React.CSSProperties = { background: "#fff", border: "1px solid #e7e9e3", borderRadius: 14, padding: 16 };
 const muted: React.CSSProperties = { color: "#697168", fontSize: 13 };
 
-export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSupplierCodes, reviewEligibleSupplierCodes, onSignContract, onRefresh }) => {
+export const SupplierDirectory: React.FC<Props> = ({ suppliers, directoryError, contractedSupplierCodes, reviewEligibleSupplierCodes, onSignContract, onRefresh }) => {
   const [selected, setSelected] = useState<SupplierDirectoryEntry | null>(null);
   const [profile, setProfile] = useState<SupplierProfileData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -216,7 +217,7 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
         <span className="dash-status-pill">{otherSuppliers.length} not contracted</span>
         <span style={{ ...muted, alignSelf: "center" }}>{suppliers.length} suppliers shown</span>
       </div>
-      {suppliers.length === 0 ? <p style={muted}>No registered suppliers are being returned by Magani yet. Please refresh the directory. If it remains empty, the supplier registration records or directory API need to be checked.</p> : (
+      {suppliers.length === 0 ? <p style={muted}>{directoryError || "No registered suppliers were found in the database. Register a supplier account, then refresh this directory."}</p> : (
         <div style={{ display: "grid", gap: 22 }}>
           <section>
             <h3 style={{ margin: "0 0 10px" }}>Suppliers with an active contract ({contractedSuppliers.length})</h3>
