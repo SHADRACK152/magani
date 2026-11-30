@@ -1067,11 +1067,18 @@ app.get("/api/contracts", async (req, res) => {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
     let rows: any[];
-    const fields = "id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at, clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at";
     if (org.org_type === "clinic") {
-      rows = await sql`SELECT ${sql.unsafe(fields)} FROM supplier_contracts WHERE clinic_org_code = ${org.org_code} ORDER BY signed_at DESC`;
+      rows = await sql`
+        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
+          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
+        FROM supplier_contracts WHERE clinic_org_code = ${org.org_code} ORDER BY signed_at DESC
+      `;
     } else if (org.org_type === "supplier") {
-      rows = await sql`SELECT ${sql.unsafe(fields)} FROM supplier_contracts WHERE supplier_org_code = ${org.org_code} ORDER BY signed_at DESC`;
+      rows = await sql`
+        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
+          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
+        FROM supplier_contracts WHERE supplier_org_code = ${org.org_code} ORDER BY signed_at DESC
+      `;
     } else {
       rows = await sql`
         SELECT sc.id, sc.clinic_org_code, sc.clinic_name, sc.supplier_org_code, sc.supplier_name,
