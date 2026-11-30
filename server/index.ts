@@ -137,7 +137,7 @@ app.get("/api/suppliers", async (req, res) => {
         (SELECT ROUND(AVG(r.overall_rating)::numeric, 1) FROM supplier_reviews r WHERE r.supplier_org_code = o.org_code) AS average_rating
       FROM organizations o
       WHERE LOWER(BTRIM(o.org_type)) = 'supplier'
-        AND (\${org.org_type} <> 'supplier' OR o.org_code = \${org.org_code})
+        AND (${org.org_type} <> 'supplier' OR o.org_code = ${org.org_code})
       ORDER BY o.name ASC
     `;
     return res.json({ ok: true, suppliers });
