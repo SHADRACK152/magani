@@ -186,14 +186,57 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
     );
   }
 
+  const contractedSuppliers = filtered
+    .filter((supplier) => contractedSupplierCodes.includes(supplier.org_code))
+    .sort((a, b) => Number(b.average_rating || 0) - Number(a.average_rating || 0) || a.name.localeCompare(b.name));
+  const otherSuppliers = filtered
+    .filter((supplier) => !contractedSupplierCodes.includes(supplier.org_code))
+    .sort((a, b) => Number(b.average_rating || 0) - Number(a.average_rating || 0) || a.name.localeCompare(b.name));
+
+  const renderSupplierTable = (items: SupplierDirectoryEntry[]) => (
+    <div style={{ overflowX: "auto" }}>
+      <table className="dash-table">
+        <thead><tr><th>Supplier</th><th>Location</th><th>Rating</th><th>Reviews</th><th>Catalogue</th><th>Registration</th><th>Profile</th></tr></thead>
+        <tbody>{items.map((supplier) => (
+          <tr key={supplier.org_code}>
+            <td><a href={`#/dashboard?tab=suppliers&supplier=${encodeURIComponent(supplier.org_code)}`} style={{ color: "#285f50", textDecoration: "underline", cursor: "pointer", fontWeight: 700 }}>{supplier.name}</a><div style={muted}>{supplier.org_code}</div></td>
+            <td>{[supplier.sub_county_lga, supplier.county_state, supplier.country].filter(Boolean).join(" · ") || "Not provided"}</td>
+            <td><strong style={{ color: Number(supplier.review_count || 0) ? "#a36b12" : "#697168" }}>{Number(supplier.review_count || 0) ? `★ ${Number(supplier.average_rating || 0).toFixed(1)} / 5` : "Not rated"}</strong></td>
+            <td>{Number(supplier.review_count || 0).toLocaleString()}</td>
+            <td>{Number(supplier.catalog_count || 0).toLocaleString()} medicines</td>
+            <td>{supplier.registry_code || "Not supplied"}</td>
+            <td><button type="button" className="btn-dark-pill" onClick={() => void loadProfile(supplier)}>View profile</button></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+
   return (
     <section style={cardStyle}>
       <div className="dash-panel-head" style={{ gap: 12, flexWrap: "wrap" }}>
-        <div><h2 className="dash-panel-title">Supplier Directory</h2><p style={muted}>Browse registered suppliers, inspect their profiles and compare their recorded performance before contracting.</p></div>
+        <div><h2 className="dash-panel-title">Supplier Directory</h2><p style={muted}>All registered suppliers are listed, whether or not your facility has a contract. Compare independently submitted facility ratings before making a decision.</p></div>
         <button type="button" className="dash-pill-btn" onClick={onRefresh}>Refresh Directory</button>
       </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "8px 0 12px" }}>
+        <span className="dash-status-pill healthy">{contractedSuppliers.length} contracted</span>
+        <span className="dash-status-pill">{otherSuppliers.length} not contracted</span>
+        <span style={{ ...muted, alignSelf: "center" }}>{filtered.length} suppliers shown</span>
+      </div>
       <input aria-label="Search suppliers" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search supplier name, location or registration code…" style={{ width: "100%", boxSizing: "border-box", margin: "8px 0 16px", padding: 12, border: "1px solid #d9ddd4", borderRadius: 9, font: "inherit" }} />
-      {filtered.length === 0 ? <p style={muted}>No registered suppliers match your search.</p> : <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Supplier</th><th>Location</th><th>Registration</th><th>Catalogue</th><th>Contracts</th><th>Action</th></tr></thead><tbody>{filtered.map(supplier => { const contracted = contractedSupplierCodes.includes(supplier.org_code); return <tr key={supplier.org_code}><td><a href={`#/dashboard?tab=suppliers&supplier=${encodeURIComponent(supplier.org_code)}`} style={{ color: "#285f50", textDecoration: "underline", cursor: "pointer", fontWeight: 700 }}>{supplier.name}</a><div style={muted}>{supplier.org_code}</div></td><td>{[supplier.sub_county_lga, supplier.county_state, supplier.country].filter(Boolean).join(" · ")}</td><td>{supplier.registry_code || "Not supplied"}</td><td>{supplier.catalog_count} medicines</td><td>{contracted ? <span className="dash-status-pill healthy">Active</span> : "Not contracted"}</td><td><button type="button" className="btn-dark-pill" onClick={() => void loadProfile(supplier)}>View profile</button></td></tr>; })}</tbody></table></div>}
+      {filtered.length === 0 ? <p style={muted}>No suppliers are currently returned by the directory service. Refresh the directory; if the list remains empty, check supplier registrations and the /api/suppliers response.</p> : (
+        <div style={{ display: "grid", gap: 22 }}>
+          <section>
+            <h3 style={{ margin: "0 0 10px" }}>Suppliers with an active contract ({contractedSuppliers.length})</h3>
+            {contractedSuppliers.length ? renderSupplierTable(contractedSuppliers) : <p style={muted}>Your facility has no active supplier contracts.</p>}
+          </section>
+          <section>
+            <h3 style={{ margin: "0 0 10px" }}>Suppliers without a contract ({otherSuppliers.length})</h3>
+            {otherSuppliers.length ? renderSupplierTable(otherSuppliers) : <p style={muted}>All listed suppliers currently have an active contract with your facility.</p>}
+          </section>
+        </div>
+      )}
+      <p style={{ ...muted, marginTop: 14 }}>Ratings are based on reviews submitted by facilities with a recorded relationship. “Not rated” means no verified reviews are available yet; it is not a negative rating.</p>
     </section>
   );
 };
