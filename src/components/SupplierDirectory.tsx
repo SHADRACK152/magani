@@ -102,9 +102,9 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
       });
       const data = await response.json() as { ok?: boolean; error?: string };
       if (!response.ok || !data.ok) throw new Error(data.error || "Your review could not be saved.");
-      setReviewMessage("Your facility review has been saved.");
       setComment("");
       await loadProfile(selected);
+      setReviewMessage("Your facility review has been saved.");
     } catch (err) {
       setReviewMessage(err instanceof Error ? err.message : "Your review could not be saved.");
     } finally {
@@ -129,7 +129,7 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
                 <div style={{ ...muted, textTransform: "uppercase", letterSpacing: ".08em" }}>Supplier profile</div>
                 <h2 style={{ margin: "6px 0", fontSize: 25 }}>{profile.supplier.name}</h2>
                 <div style={muted}>{profile.supplier.org_code} · {profile.supplier.registry_code || "Registration details not supplied"}</div>
-                <div style={muted}>{[profile.supplier.sub_county_lga, profile.supplier.county_state, profile.supplier.country].filter(Boolean).join(" · ")}</div>
+                <div style={muted}>{[profile.supplier.sub_county_lga, profile.supplier.county_state, profile.supplier.country].filter(Boolean).join(" · ")}</div>{profile.supplier.contact_person && <div style={muted}>Contact: {profile.supplier.contact_person}{profile.supplier.contact_role ? ` · ${profile.supplier.contact_role}` : ""}</div>}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <span className="dash-status-pill healthy">Registered on Magani</span>
