@@ -561,7 +561,7 @@ app.get("/api/catalog", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "supplier") {
       rows = await sql`
         SELECT id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
@@ -707,7 +707,7 @@ app.get("/api/reorders", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "supplier") {
       rows = await sql`
         SELECT id, facility_org_code, facility_name, supplier_org_code, commodity, batch_id, requested_units, unit_label, facility_dsr, status, created_at
@@ -850,7 +850,7 @@ app.get("/api/suppliers", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "supplier") {
       rows = await sql`
         SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
@@ -889,15 +889,17 @@ app.get("/api/suppliers", async (req, res) => {
       `;
     }
     res.json({ ok: true, suppliers: rows });
-
-    
-
+  } catch (err) {
+    console.error("Suppliers fetch error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load suppliers directory." });
+  }
+});
 
 app.get("/api/contracts", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "clinic") {
       rows = await sql`
         SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
@@ -973,7 +975,7 @@ app.get("/api/anomalies", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "clinic") {
       rows = await sql`
         SELECT id, facility_org_code, facility_name, type, detail, commodity, status, created_at
@@ -1080,7 +1082,7 @@ app.get("/api/transfers", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
-    let rows;
+    let rows: any[];
     if (org.org_type === "clinic") {
       rows = await sql`
         SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
@@ -1092,7 +1094,6 @@ app.get("/api/transfers", async (req, res) => {
     } else if (org.org_type === "supplier") {
       rows = [];
     } else {
-      const countryLabel = org.country === "nigeria" ? "Nigeria" : "Kenya";
       rows = await sql`
         SELECT id, cluster, receiving_clinic_code, receiving_clinic, donor_clinic, commodity,
                transfer_units, dsr_days, travel_label, donor_post_buffer, expiry_check, status, created_at
@@ -1220,7 +1221,7 @@ app.get("/api/stock-counts", async (req, res) => {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
     await recordExpiredStockAsWastage();
-    let rows;
+    let rows: any[];
     if (org.org_type === "clinic") {
       rows = await sql`
         SELECT id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
