@@ -1163,7 +1163,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
             onSignContract={(supplier) => setContractTarget(supplier)}
             onRefresh={() => { void store.refreshFromApi(orgId, undefined); }}
           />
-        )}}
+        )}
       </main>
 
       {/* FOOTER */}
