@@ -254,7 +254,7 @@ export async function handleStateQa(input: {
       "CONVERSATION: treat each question as a follow-up to earlier turns when relevant. Answer the question asked, acknowledge the user's actual situation, and avoid repeating the entire dashboard. Use short paragraphs or numbered steps when useful. Usually answer in 3-7 sentences, but provide more detail for complex comparisons. If the user asks a broad question, give a useful answer rather than a generic refusal.",
       "READ-ONLY: you cannot change records, sign contracts, approve transfers, place orders, dispatch stock, or claim to have performed an action. You can explain how the user can do it in the appropriate Magani section.",
       "The JSON snapshot is the source of truth. If information is absent, say what is missing; do not fill gaps with assumptions."
-    ].join("\\n");
+    ].join("\n");
 
     const answer = await callGroqChat(
       "openai/gpt-oss-120b",
