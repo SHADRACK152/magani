@@ -1070,20 +1070,23 @@ app.get("/api/contracts", async (req, res) => {
     if (org.org_type === "clinic") {
       rows = await sql`
         SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
-          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
+          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at,
+          terminated_by_org_code, terminated_by_role, terminated_by_name, termination_reason, terminated_at
         FROM supplier_contracts WHERE clinic_org_code = ${org.org_code} ORDER BY signed_at DESC
       `;
     } else if (org.org_type === "supplier") {
       rows = await sql`
         SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
-          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
+          clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at,
+          terminated_by_org_code, terminated_by_role, terminated_by_name, termination_reason, terminated_at
         FROM supplier_contracts WHERE supplier_org_code = ${org.org_code} ORDER BY signed_at DESC
       `;
     } else {
       rows = await sql`
         SELECT sc.id, sc.clinic_org_code, sc.clinic_name, sc.supplier_org_code, sc.supplier_name,
           sc.signed_by, sc.status, sc.signed_at, sc.clinic_signed_by, sc.clinic_signed_at,
-          sc.supplier_signed_by, sc.supplier_signed_at
+          sc.supplier_signed_by, sc.supplier_signed_at, sc.terminated_by_org_code, sc.terminated_by_role,
+          sc.terminated_by_name, sc.termination_reason, sc.terminated_at
         FROM supplier_contracts sc
         INNER JOIN organizations o ON o.org_code = sc.clinic_org_code
         WHERE LOWER(o.country) = LOWER(${org.country || ""})
@@ -1163,6 +1166,40 @@ app.patch("/api/contracts/:id/sign", async (req, res) => {
   } catch (err) {
     console.error("Supplier contract signature error:", err);
     return res.status(500).json({ ok: false, error: "Failed to sign supplier contract." });
+  }
+});
+
+app.patch("/api/contracts/:id/terminate", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["clinic", "supplier"]);
+    if (!org) return;
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 8) return res.status(400).json({ ok: false, error: "Please provide a termination reason of at least 8 characters." });
+    if (reason.length > 1000) return res.status(400).json({ ok: false, error: "The termination reason must be 1,000 characters or fewer." });
+    const contractId = Number(req.params.id);
+    if (!Number.isInteger(contractId) || contractId < 1) return res.status(400).json({ ok: false, error: "Invalid contract ID." });
+    const rows = await sql`
+      UPDATE supplier_contracts
+      SET status = 'Terminated',
+          terminated_by_org_code = ${org.org_code},
+          terminated_by_role = ${org.org_type},
+          terminated_by_name = ${org.name || org.org_code},
+          termination_reason = ${reason},
+          terminated_at = NOW()
+      WHERE id = ${contractId}
+        AND status IN ('Active', 'Pending Supplier Signature')
+        AND ((${org.org_type} = 'clinic' AND clinic_org_code = ${org.org_code})
+          OR (${org.org_type} = 'supplier' AND supplier_org_code = ${org.org_code}))
+      RETURNING id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
+        clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at,
+        terminated_by_org_code, terminated_by_role, terminated_by_name, termination_reason, terminated_at
+    `;
+    if (!rows.length) return res.status(409).json({ ok: false, error: "This contract is already terminated, is not active or pending, or does not belong to your organisation." });
+    return res.json({ ok: true, contract: rows[0] });
+  } catch (err) {
+    console.error("Contract termination error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to terminate contract." });
   }
 });
 
