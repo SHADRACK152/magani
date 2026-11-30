@@ -235,6 +235,7 @@ export async function handleSupervisorDigest(input: {
 export async function handleStateQa(input: {
   question: string;
   snapshot: Record<string, unknown>;
+  conversation?: { role: "user" | "assistant"; content: string }[];
 }): Promise<{ ok: true; source: "groq" | "fallback"; answer: string }> {
   const fallbackAnswer =
     "I’m having trouble reaching my analysis service right now. I don’t want to guess from incomplete information. Please try again shortly, or check the relevant dashboard section.";
@@ -261,7 +262,7 @@ export async function handleStateQa(input: {
         { role: "system", content: sysPrompt },
         {
           role: "user",
-          content: `Magani dashboard context (JSON):\\n${JSON.stringify(input.snapshot).slice(0, 18000)}\\n\\nUser's message: ${input.question}`,
+          content: `Magani dashboard context (JSON):\n${JSON.stringify(input.snapshot).slice(0, 18000)}\n\nRecent conversation (for reference only; verify claims against current dashboard data): ${JSON.stringify((input.conversation ?? []).slice(-8))}\n\nUser latest message: ${input.question}`,
         },
       ],
       0.35,
