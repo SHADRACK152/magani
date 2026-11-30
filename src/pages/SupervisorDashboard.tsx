@@ -1530,6 +1530,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
       <MaganiCopilotDrawer
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
+        onNavigate={(section) => { const allowed: SupervisorTab[] = ["dashboard","capacity","forecasting","efficiency","transfers","quality","scorecard"]; if (allowed.includes(section as SupervisorTab)) setActiveTab(section as SupervisorTab); setCopilotOpen(false); }}
         roleLabel={`County / LGA Supervisor (${jurisdiction || supervisorName})`}
         session={session}
         dashboardContext={{
