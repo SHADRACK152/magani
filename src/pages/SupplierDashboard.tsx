@@ -51,7 +51,11 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const store = useMaganiStore();
   const initial = useMemo(() => loadSupplierState(orgId), [orgId]);
 
-  const [activeTab, setActiveTab] = useState<SupplierTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<SupplierTab>(() => {
+    const requested = new URLSearchParams(window.location.hash.split("?")[1] || "").get("tab");
+    const allowed = ["dashboard", "queue", "dispatches", "catalog"] as SupplierTab[];
+    return allowed.includes(requested as SupplierTab) ? requested as SupplierTab : "dashboard";
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [feedActive, setFeedActive] = useState(true);
   const [range, setRange] = useState<RangeKey>("This week");
