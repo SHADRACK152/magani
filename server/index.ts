@@ -142,8 +142,13 @@ app.get("/api/suppliers", async (req, res) => {
     `;
     return res.json({ ok: true, suppliers });
   } catch (err) {
-    console.error("Supplier directory API error:", err);
-    return res.status(500).json({ ok: false, error: "Unable to load registered suppliers. Check the supplier directory database query and schema." });
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error("Supplier directory API error:", detail);
+    return res.status(500).json({
+      ok: false,
+      error: "Supplier directory database request failed.",
+      detail: detail.slice(0, 500),
+    });
   }
 });
 
