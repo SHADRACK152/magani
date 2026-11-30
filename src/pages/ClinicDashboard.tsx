@@ -28,13 +28,11 @@ interface SupplierCatalogOption {
 
 interface ClinicDashboardProps {
   session: MaganiSession | null;
-  onBackHome: () => void;
   onSignOut: () => void;
 }
 
 export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
   session,
-  onBackHome,
   onSignOut,
 }) => {
   const orgId = session?.orgId ?? "CLN-KE-73442";
@@ -451,8 +449,8 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
             <button
               type="button"
               className="dash-brand"
-              onClick={onBackHome}
-              title="Back to Magani Home"
+              onClick={() => setActiveTab("dashboard")}
+              title="Return to dashboard overview"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
