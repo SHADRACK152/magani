@@ -598,6 +598,99 @@ app.get("/api/catalog", async (req, res) => {
 });
 
 
+app.get("/api/catalog/medicine-options", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
+    const rows = await sql`
+      SELECT name, category, unit FROM supplier_catalog
+      UNION
+      SELECT drug_name AS name, category, 'packs' AS unit FROM clinic_stock_counts
+      ORDER BY name ASC
+    `;
+    res.json({ ok: true, items: rows });
+  } catch (err) {
+    console.error("Medicine options error:", err);
+    res.status(500).json({ ok: false, error: "Failed to load the shared medicine list." });
+  }
+});
+
+app.post("/api/catalog/bulk", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
+    const body = req.body as { items?: { name?: string; category?: string; quantity?: number; unit?: string; expiryDate?: string }[] };
+    if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) {
+      res.status(400).json({ ok: false, error: "Select between 1 and 100 medicines." });
+      return;
+    }
+    const savedItems: any[] = [];
+    for (const item of body.items) {
+      const name = String(item.name || "").trim();
+      const category = String(item.category || "Other").trim();
+      const unit = String(item.unit || "packs").trim();
+      const quantity = Number(item.quantity);
+      const expiryDate = String(item.expiryDate || "").trim();
+      const validDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(expiryDate)
+        && !Number.isNaN(Date.parse(expiryDate))
+        && new Date(expiryDate + "T00:00:00Z").toISOString().slice(0, 10) === expiryDate;
+      if (!name || name.length > 180 || !Number.isInteger(quantity) || quantity < 0 || !unit || unit.length > 40 || !validDate) {
+        res.status(400).json({ ok: false, error: "Each medicine needs a valid name, whole-number quantity, unit and expiry date." });
+        return;
+      }
+      const updated = await sql`
+        UPDATE supplier_catalog
+        SET category = ${category}, depot_stock = ${quantity}, unit = ${unit},
+            nearest_expiry = ${expiryDate}, expiry_date = ${expiryDate}::date,
+            expiry_risk = CASE
+              WHEN ${expiryDate}::date <= CURRENT_DATE THEN 'critical'
+              WHEN ${expiryDate}::date <= CURRENT_DATE + INTERVAL '90 days' THEN 'watch'
+              ELSE 'healthy'
+            END
+        WHERE supplier_org_code = ${org.org_code} AND LOWER(name) = LOWER(${name})
+        RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk
+      `;
+      if (updated.length) {
+        savedItems.push(updated[0]);
+        continue;
+      }
+      const slug = name.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "MEDICINE";
+      const sku = `${org.org_code}-${slug}`.slice(0, 120);
+      const inserted = await sql`
+        INSERT INTO supplier_catalog (
+          sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
+        )
+        VALUES (
+          ${sku}, ${name}, ${category}, ${quantity}, ${unit}, ${expiryDate}, ${expiryDate}::date,
+          CASE
+            WHEN ${expiryDate}::date <= CURRENT_DATE THEN 'critical'
+            WHEN ${expiryDate}::date <= CURRENT_DATE + INTERVAL '90 days' THEN 'watch'
+            ELSE 'healthy'
+          END,
+          ${org.org_code}, ${org.name}
+        )
+        ON CONFLICT (sku) DO UPDATE
+        SET depot_stock = EXCLUDED.depot_stock, unit = EXCLUDED.unit,
+            nearest_expiry = EXCLUDED.nearest_expiry, expiry_date = EXCLUDED.expiry_date,
+            expiry_risk = EXCLUDED.expiry_risk, category = EXCLUDED.category
+        WHERE supplier_catalog.supplier_org_code = ${org.org_code}
+        RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_risk
+      `;
+      if (!inserted.length) {
+        res.status(409).json({ ok: false, error: `A catalogue code already exists for ${name}. Please contact support.` });
+        return;
+      }
+      savedItems.push(inserted[0]);
+    }
+    res.status(201).json({ ok: true, items: savedItems });
+  } catch (err) {
+    console.error("Bulk catalog stock error:", err);
+    res.status(500).json({ ok: false, error: "Failed to save the selected medicine stock." });
+  }
+});
+
 app.post("/api/catalog", async (req, res) => {
   try {
     await ensureSchemaAndSeed();
@@ -655,13 +748,7 @@ app.post("/api/catalog", async (req, res) => {
       )
       RETURNING id, sku, name, category, depot_stock, unit, nearest_expiry, expiry_date, expiry_risk, supplier_org_code, supplier_name
     `;
-    await recordExpiredStockAsWastage();
-    const refreshed = await sql`
-      SELECT id, facility_org_code, facility_name, drug_name, category, current_packs, expired_packs, expiry_date,
-        daily_burn, days_remaining, lead_time_days, status, peer_match, supplier_org_code, updated_at
-      FROM clinic_stock_counts WHERE id = ${rows[0].id}
-    `;
-    res.status(201).json({ ok: true, item: refreshed[0] });
+    res.status(201).json({ ok: true, item: rows[0] });
 
   } catch (err) {
     console.error("Catalog create error:", err);
