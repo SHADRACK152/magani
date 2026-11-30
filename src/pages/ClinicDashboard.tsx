@@ -1159,6 +1159,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         {activeTab === "suppliers" && (
           <SupplierDirectory
             suppliers={store.suppliersDirectory}
+            directoryError={store.suppliersDirectoryError}
             contractedSupplierCodes={clinicContracts.map((contract) => contract.supplierOrgCode)}
             reviewEligibleSupplierCodes={Array.from(new Set([...clinicContracts.map((contract) => contract.supplierOrgCode), ...clinicOrders.map((order) => order.supplierOrgCode)]))}
             onSignContract={(supplier) => setContractTarget(supplier)}
