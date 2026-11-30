@@ -79,7 +79,7 @@ searchRouter.post("/", async (req, res) => {
           AND (
             c.name ILIKE ${pattern} OR c.category ILIKE ${pattern} OR c.sku ILIKE ${pattern}
             OR c.supplier_name ILIKE ${pattern} OR o.name ILIKE ${pattern}
-            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) term WHERE c.name ILIKE '%' || term || '%' OR c.category ILIKE '%' || term || '%' OR c.sku ILIKE '%' || term || '%' OR c.supplier_name ILIKE '%' || term || '%' OR o.name ILIKE '%' || term || '%')
+            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) AS q(term) WHERE c.name ILIKE '%' || term || '%' OR c.category ILIKE '%' || term || '%' OR c.sku ILIKE '%' || term || '%' OR c.supplier_name ILIKE '%' || term || '%' OR o.name ILIKE '%' || term || '%')
           )
         ORDER BY (c.depot_stock > 0) DESC, c.depot_stock DESC, c.name ASC
         LIMIT 20
@@ -96,7 +96,7 @@ searchRouter.post("/", async (req, res) => {
           AND LOWER(o.country) = LOWER(${org.country || ""})
           AND (
             o.name ILIKE ${pattern} OR c.supplier_name ILIKE ${pattern}
-            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) term WHERE o.name ILIKE '%' || term || '%' OR c.supplier_name ILIKE '%' || term || '%' OR c.name ILIKE '%' || term || '%' OR c.category ILIKE '%' || term || '%')
+            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) AS q(term) WHERE o.name ILIKE '%' || term || '%' OR c.supplier_name ILIKE '%' || term || '%' OR c.name ILIKE '%' || term || '%' OR c.category ILIKE '%' || term || '%')
           )
         GROUP BY o.id
         ORDER BY matching_products DESC, o.name ASC
@@ -117,7 +117,7 @@ searchRouter.post("/", async (req, res) => {
         WHERE LOWER(o.country) = LOWER(${org.country || ""})
           AND (
             s.drug_name ILIKE ${pattern} OR s.category ILIKE ${pattern} OR s.facility_name ILIKE ${pattern} OR o.name ILIKE ${pattern}
-            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) term WHERE s.drug_name ILIKE '%' || term || '%' OR s.category ILIKE '%' || term || '%' OR s.facility_name ILIKE '%' || term || '%' OR o.name ILIKE '%' || term || '%')
+            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) AS q(term) WHERE s.drug_name ILIKE '%' || term || '%' OR s.category ILIKE '%' || term || '%' OR s.facility_name ILIKE '%' || term || '%' OR o.name ILIKE '%' || term || '%')
           )
         ORDER BY CASE WHEN LOWER(s.status) IN ('critical','warning') THEN 0 ELSE 1 END, s.days_remaining ASC
         LIMIT 20
@@ -133,7 +133,7 @@ searchRouter.post("/", async (req, res) => {
         INNER JOIN organizations o ON o.org_code = r.facility_org_code
         WHERE LOWER(o.country) = LOWER(${org.country || ""})
           AND (r.commodity ILIKE ${pattern} OR r.facility_name ILIKE ${pattern}
-            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) term WHERE r.commodity ILIKE '%' || term || '%' OR r.facility_name ILIKE '%' || term || '%'))
+            OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) AS q(term) WHERE r.commodity ILIKE '%' || term || '%' OR r.facility_name ILIKE '%' || term || '%'))
         ORDER BY r.created_at DESC
         LIMIT 15
       `;
@@ -149,7 +149,7 @@ searchRouter.post("/", async (req, res) => {
         WHERE o.org_type = 'clinic'
           AND LOWER(o.country) = LOWER(${org.country || ""})
           AND (
-            o.name ILIKE ${pattern} OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) term WHERE o.name ILIKE '%' || term || '%' OR s.drug_name ILIKE '%' || term || '%' OR s.category ILIKE '%' || term || '%')
+            o.name ILIKE ${pattern} OR EXISTS (SELECT 1 FROM unnest(${searchTerms}::text[]) AS q(term) WHERE o.name ILIKE '%' || term || '%' OR s.drug_name ILIKE '%' || term || '%' OR s.category ILIKE '%' || term || '%')
           )
         GROUP BY o.id
         ORDER BY matching_stock_records DESC, o.name ASC
