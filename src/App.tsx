@@ -137,7 +137,6 @@ export const App: React.FC = () => {
       <MaganiProvider>
         <ClinicDashboard
           session={session}
-          onBackHome={() => navigate("landing")}
           onSignOut={handleSignOut}
         />
       </MaganiProvider>
