@@ -1735,6 +1735,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
       <MaganiCopilotDrawer
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
+        onNavigate={(section) => { const allowed: DashTab[] = ["dashboard","inventory","patient-continuity","capacity","efficiency","transfers","suppliers"]; if (allowed.includes(section as DashTab)) setActiveTab(section as DashTab); setCopilotOpen(false); }}
         roleLabel={`Hospital / Clinic (${facilityName})`}
         session={session}
         dashboardContext={{
