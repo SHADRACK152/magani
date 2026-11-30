@@ -134,8 +134,13 @@ export interface SupplierContract {
   supplierOrgCode: string;
   supplierName: string;
   signedBy: string;
-  status: "Pending Supplier Signature" | "Active";
+  status: "Pending Supplier Signature" | "Active" | "Terminated";
   signedAt: string;
+  terminatedByOrgCode: string;
+  terminatedByRole: "clinic" | "supplier" | "";
+  terminatedByName: string;
+  terminationReason: string;
+  terminatedAt: string | null;
   clinicSignedBy: string;
   clinicSignedAt: string | null;
   supplierSignedBy: string;
@@ -393,12 +398,17 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             supplier_org_code: string;
             supplier_name: string;
             signed_by: string;
-            status: "Pending Supplier Signature" | "Active";
+            status: "Pending Supplier Signature" | "Active" | "Terminated";
             signed_at: string;
             clinic_signed_by?: string;
             clinic_signed_at?: string | null;
             supplier_signed_by?: string;
             supplier_signed_at?: string | null;
+            terminated_by_org_code?: string;
+            terminated_by_role?: "clinic" | "supplier" | "";
+            terminated_by_name?: string;
+            termination_reason?: string;
+            terminated_at?: string | null;
           }[];
         };
         if (conData.ok && conData.contracts) {
@@ -413,6 +423,11 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               signedBy: c.signed_by,
               status: c.status,
               signedAt: c.signed_at,
+              terminatedByOrgCode: c.terminated_by_org_code || "",
+              terminatedByRole: c.terminated_by_role || "",
+              terminatedByName: c.terminated_by_name || "",
+              terminationReason: c.termination_reason || "",
+              terminatedAt: c.terminated_at || null,
               clinicSignedBy: c.clinic_signed_by || c.signed_by || "",
               clinicSignedAt: c.clinic_signed_at || c.signed_at || null,
               supplierSignedBy: c.supplier_signed_by || "",
@@ -1388,9 +1403,16 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           {
             id: String(c.id), clinicOrgCode: c.clinic_org_code, clinicName: c.clinic_name,
             supplierOrgCode: c.supplier_org_code, supplierName: c.supplier_name, signedBy: c.signed_by,
-            status: c.status, signedAt: c.signed_at, clinicSignedBy: c.clinic_signed_by || c.signed_by,
+            status: c.status, signedAt: c.signed_at, terminatedByOrgCode: "", terminatedByRole: "",
+            terminatedByName: "", terminationReason: "", terminatedAt: null,
+            clinicSignedBy: c.clinic_signed_by || c.signed_by,
             clinicSignedAt: c.clinic_signed_at || c.signed_at, supplierSignedBy: c.supplier_signed_by || "",
             supplierSignedAt: c.supplier_signed_at || null,
+            terminatedByOrgCode: c.terminated_by_org_code || "",
+            terminatedByRole: c.terminated_by_role || "",
+            terminatedByName: c.terminated_by_name || "",
+            terminationReason: c.termination_reason || "",
+            terminatedAt: c.terminated_at || null,
           },
           ...prev.contracts.filter((item) => item.id !== String(c.id)),
         ],
