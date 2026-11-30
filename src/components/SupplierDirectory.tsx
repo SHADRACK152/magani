@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { SupplierDirectoryEntry } from "../data/sharedStore";
 
 interface SupplierProfileData {
@@ -28,7 +28,6 @@ const cardStyle: React.CSSProperties = { background: "#fff", border: "1px solid 
 const muted: React.CSSProperties = { color: "#697168", fontSize: 13 };
 
 export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSupplierCodes, reviewEligibleSupplierCodes, onSignContract, onRefresh }) => {
-  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SupplierDirectoryEntry | null>(null);
   const [profile, setProfile] = useState<SupplierProfileData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -40,12 +39,6 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
   const [communication, setCommunication] = useState("5");
   const [overall, setOverall] = useState("5");
   const [comment, setComment] = useState("");
-
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return suppliers;
-    return suppliers.filter((s) => [s.name, s.org_code, s.country, s.county_state, s.sub_county_lga].join(" ").toLowerCase().includes(term));
-  }, [suppliers, query]);
 
   const loadProfile = async (supplier: SupplierDirectoryEntry) => {
     setSelected(supplier);
@@ -186,10 +179,10 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
     );
   }
 
-  const contractedSuppliers = filtered
+  const contractedSuppliers = suppliers
     .filter((supplier) => contractedSupplierCodes.includes(supplier.org_code))
     .sort((a, b) => Number(b.average_rating || 0) - Number(a.average_rating || 0) || a.name.localeCompare(b.name));
-  const otherSuppliers = filtered
+  const otherSuppliers = suppliers
     .filter((supplier) => !contractedSupplierCodes.includes(supplier.org_code))
     .sort((a, b) => Number(b.average_rating || 0) - Number(a.average_rating || 0) || a.name.localeCompare(b.name));
 
@@ -221,10 +214,9 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "8px 0 12px" }}>
         <span className="dash-status-pill healthy">{contractedSuppliers.length} contracted</span>
         <span className="dash-status-pill">{otherSuppliers.length} not contracted</span>
-        <span style={{ ...muted, alignSelf: "center" }}>{filtered.length} suppliers shown</span>
+        <span style={{ ...muted, alignSelf: "center" }}>{suppliers.length} suppliers shown</span>
       </div>
-      <input aria-label="Search suppliers" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search supplier name, location or registration code…" style={{ width: "100%", boxSizing: "border-box", margin: "8px 0 16px", padding: 12, border: "1px solid #d9ddd4", borderRadius: 9, font: "inherit" }} />
-      {filtered.length === 0 ? <p style={muted}>No suppliers are currently returned by the directory service. Refresh the directory; if the list remains empty, check supplier registrations and the /api/suppliers response.</p> : (
+      {suppliers.length === 0 ? <p style={muted}>No registered suppliers are being returned by Magani yet. Please refresh the directory. If it remains empty, the supplier registration records or directory API need to be checked.</p> : (
         <div style={{ display: "grid", gap: 22 }}>
           <section>
             <h3 style={{ margin: "0 0 10px" }}>Suppliers with an active contract ({contractedSuppliers.length})</h3>
