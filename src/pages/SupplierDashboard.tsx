@@ -571,17 +571,6 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 </section>
               )}
             </div>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M4 6.5a4 4 0 118 0c0 2.5 1 3.8 1.5 4.5H2.5C3 10.3 4 9 4 6.5z"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinejoin="round"
-                />
-                <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              </svg>
-              {criticalCount > 0 && <span className="dash-bell-dot" aria-hidden="true" />}
-            </button>
 
             <button
               type="button"
@@ -1168,7 +1157,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                           <button type="button" className="btn-dark-pill" disabled={Boolean(signingContractId) || !contractConsent} onClick={() => void handleSignIncomingContract(contract.id)}>{signingContractId === contract.id ? "Signing…" : "Agree & Sign Contract"}</button>
                         </div>
                       </div>
-                    )}}
+                    )}
                   </article>
                 ))}
               </div>
