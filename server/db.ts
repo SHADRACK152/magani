@@ -259,6 +259,23 @@ async function initializeSchemaAndSeed(): Promise<void> {
     ON facility_capacity_history (facility_org_code, recorded_at DESC)
   `;
 
+  // Seed one baseline point for facilities that already have a current report.
+  await sql`
+    INSERT INTO facility_capacity_history (
+      facility_org_code, facility_name, total_beds, occupied_beds, total_icu_beds, occupied_icu_beds,
+      doctors_on_duty, nurses_on_duty, other_staff_on_duty, patients_waiting,
+      average_wait_minutes, patient_visits_today, recorded_at
+    )
+    SELECT c.facility_org_code, c.facility_name, c.total_beds, c.occupied_beds, c.total_icu_beds, c.occupied_icu_beds,
+      c.doctors_on_duty, c.nurses_on_duty, c.other_staff_on_duty, c.patients_waiting,
+      c.average_wait_minutes, c.patient_visits_today, c.updated_at
+    FROM facility_capacity_reports c
+    WHERE NOT EXISTS (
+      SELECT 1 FROM facility_capacity_history h
+      WHERE h.facility_org_code = c.facility_org_code
+    )
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS facility_resource_reports (
       id BIGSERIAL PRIMARY KEY,
