@@ -39,7 +39,30 @@ capacityRouter.get("/", async (req, res) => {
           INNER JOIN organizations o ON o.org_code = c.facility_org_code
           WHERE c.facility_org_code = ${org.org_code}
         `;
-    return res.json({ ok: true, reports: rows, scope: org.org_type === "supervisor" ? "jurisdiction" : "facility" });
+    const history = org.org_type === "supervisor"
+      ? await sql`
+          SELECT h.facility_org_code, h.facility_name, o.county_state,
+            h.total_beds, h.occupied_beds, h.total_icu_beds, h.occupied_icu_beds,
+            h.doctors_on_duty, h.nurses_on_duty, h.other_staff_on_duty,
+            h.patients_waiting, h.average_wait_minutes, h.patient_visits_today, h.recorded_at
+          FROM facility_capacity_history h
+          INNER JOIN organizations o ON o.org_code = h.facility_org_code
+          WHERE LOWER(o.country) = LOWER(${org.country || ""})
+            AND LOWER(o.county_state) = LOWER(${org.county_state || ""})
+          ORDER BY h.recorded_at DESC
+          LIMIT 2000
+        `
+      : await sql`
+          SELECT facility_org_code, facility_name, '' AS county_state,
+            total_beds, occupied_beds, total_icu_beds, occupied_icu_beds,
+            doctors_on_duty, nurses_on_duty, other_staff_on_duty,
+            patients_waiting, average_wait_minutes, patient_visits_today, recorded_at
+          FROM facility_capacity_history
+          WHERE facility_org_code = ${org.org_code}
+          ORDER BY recorded_at DESC
+          LIMIT 200
+        `;
+    return res.json({ ok: true, reports: rows, history, scope: org.org_type === "supervisor" ? "jurisdiction" : "facility" });
   } catch (error) {
     console.error("Capacity report fetch failed:", error);
     return res.status(500).json({ ok: false, error: "Unable to load capacity reports." });
@@ -92,6 +115,18 @@ capacityRouter.post("/", async (req, res) => {
         patient_visits_today = EXCLUDED.patient_visits_today,
         updated_at = NOW()
       RETURNING *
+    `;
+    await sql`
+      INSERT INTO facility_capacity_history (
+        facility_org_code, facility_name, total_beds, occupied_beds, total_icu_beds, occupied_icu_beds,
+        doctors_on_duty, nurses_on_duty, other_staff_on_duty, patients_waiting,
+        average_wait_minutes, patient_visits_today, recorded_at
+      )
+      SELECT facility_org_code, facility_name, total_beds, occupied_beds, total_icu_beds, occupied_icu_beds,
+        doctors_on_duty, nurses_on_duty, other_staff_on_duty, patients_waiting,
+        average_wait_minutes, patient_visits_today, NOW()
+      FROM facility_capacity_reports
+      WHERE facility_org_code = ${org.org_code}
     `;
     return res.json({ ok: true, report: rows[0] });
   } catch (error) {
