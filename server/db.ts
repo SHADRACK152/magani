@@ -162,6 +162,11 @@ async function initializeSchemaAndSeed(): Promise<void> {
       clinic_signed_at TIMESTAMPTZ,
       supplier_signed_by TEXT NOT NULL DEFAULT '',
       supplier_signed_at TIMESTAMPTZ,
+      terminated_by_org_code TEXT NOT NULL DEFAULT '',
+      terminated_by_role TEXT NOT NULL DEFAULT '',
+      terminated_by_name TEXT NOT NULL DEFAULT '',
+      termination_reason TEXT NOT NULL DEFAULT '',
+      terminated_at TIMESTAMPTZ,
       UNIQUE (clinic_org_code, supplier_org_code)
     )
   `;
@@ -171,7 +176,12 @@ async function initializeSchemaAndSeed(): Promise<void> {
       ADD COLUMN IF NOT EXISTS clinic_signed_by TEXT NOT NULL DEFAULT '',
       ADD COLUMN IF NOT EXISTS clinic_signed_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS supplier_signed_by TEXT NOT NULL DEFAULT '',
-      ADD COLUMN IF NOT EXISTS supplier_signed_at TIMESTAMPTZ
+      ADD COLUMN IF NOT EXISTS supplier_signed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS terminated_by_org_code TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS terminated_by_role TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS terminated_by_name TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS termination_reason TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS terminated_at TIMESTAMPTZ
   `;
 
   await sql`
