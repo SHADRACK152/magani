@@ -1789,27 +1789,37 @@ app.get("/api/suppliers", async (req, res) => {
     if (org.org_type === "supplier") {
       rows = await sql`
         SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
-               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
-        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+               o.contact_person, o.created_at, COUNT(DISTINCT c.id)::int AS catalog_count,
+               COUNT(DISTINCT r.id)::int AS review_count,
+               ROUND(COALESCE(AVG(r.overall_rating), 0)::numeric, 1) AS average_rating
+        FROM organizations o
+        LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        LEFT JOIN supplier_reviews r ON r.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier' AND o.org_code = ${org.org_code}
         GROUP BY o.id
       `;
     } else if (org.org_type === "clinic") {
       rows = await sql`
         SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
-               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
-        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+               o.contact_person, o.created_at, COUNT(DISTINCT c.id)::int AS catalog_count,
+               COUNT(DISTINCT r.id)::int AS review_count,
+               ROUND(COALESCE(AVG(r.overall_rating), 0)::numeric, 1) AS average_rating
+        FROM organizations o
+        LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        LEFT JOIN supplier_reviews r ON r.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier'
-          AND LOWER(o.country) = LOWER(${org.country || ""})
-        GROUP BY o.id ORDER BY o.created_at DESC
+        GROUP BY o.id ORDER BY o.name ASC
       `;
     } else {
       rows = await sql`
         SELECT o.org_code, o.name, o.registry_code, o.country, o.county_state, o.sub_county_lga,
-               o.contact_person, o.created_at, COUNT(c.id)::int AS catalog_count
-        FROM organizations o LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+               o.contact_person, o.created_at, COUNT(DISTINCT c.id)::int AS catalog_count,
+               COUNT(DISTINCT r.id)::int AS review_count,
+               ROUND(COALESCE(AVG(r.overall_rating), 0)::numeric, 1) AS average_rating
+        FROM organizations o
+        LEFT JOIN supplier_catalog c ON c.supplier_org_code = o.org_code
+        LEFT JOIN supplier_reviews r ON r.supplier_org_code = o.org_code
         WHERE o.org_type = 'supplier'
-          AND LOWER(o.country) = LOWER(${org.country || ""})
         GROUP BY o.id ORDER BY o.created_at DESC
       `;
     }
