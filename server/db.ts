@@ -310,6 +310,26 @@ async function initializeSchemaAndSeed(): Promise<void> {
   `;
 
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS supplier_reviews (
+      id BIGSERIAL PRIMARY KEY,
+      supplier_org_code TEXT NOT NULL REFERENCES organizations(org_code),
+      clinic_org_code TEXT NOT NULL REFERENCES organizations(org_code),
+      clinic_name TEXT NOT NULL,
+      delivery_rating INTEGER NOT NULL CHECK (delivery_rating BETWEEN 1 AND 5),
+      quality_rating INTEGER NOT NULL CHECK (quality_rating BETWEEN 1 AND 5),
+      communication_rating INTEGER NOT NULL CHECK (communication_rating BETWEEN 1 AND 5),
+      overall_rating INTEGER NOT NULL CHECK (overall_rating BETWEEN 1 AND 5),
+      comment TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (supplier_org_code, clinic_org_code)
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS supplier_reviews_supplier_created_idx
+    ON supplier_reviews (supplier_org_code, created_at DESC)
+  `;
+
   // --- Seed real supplier accounts (non-demo) ---
   const supplierInfos = [
     { name: 'Asha Pharma', org_code: 'KE-ASHAP-001', country: 'kenya', pin: '1234' },
