@@ -1002,3 +1002,8 @@
 .magani-search-footnote { font-size: .66rem; color: #858b80; line-height: 1.45; margin: 12px 2px 0; }
 @media (max-width: 900px) { .magani-global-search { width: min(320px, 44vw); } }
 @media (max-width: 640px) { .magani-global-search { width: 100%; } .magani-search-panel { right: auto; left: 0; } }
+
+/* Global search results are real navigation links, not static cards. */
+.magani-search-result { display: block; color: inherit; text-decoration: none; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.magani-search-result:hover, .magani-search-result:focus-visible { border-color: #8b967e; background: #fafbf8; outline: none; }
+.magani-search-result .magani-search-open-link { display: block; margin-top: 6px; color: #526347; font-weight: 700; }
