@@ -218,6 +218,14 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
     };
   }, [orgId]);
 
+  // Keep the supplier inbox and contract notifications current while the dashboard stays open.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void store.refreshFromApi(undefined, orgId);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [orgId, store.refreshFromApi]);
+
   const filteredQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = !q
