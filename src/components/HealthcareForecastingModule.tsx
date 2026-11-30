@@ -121,6 +121,28 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
   const workforce = (macro?.kenyaNigeriaRegions || [])
     .filter(r => !countryCode || r.iso3 === countryCode)
     .sort((a, b) => b.latestVacancyPct - a.latestVacancyPct);
+
+  const datasetRegionalSummary = useMemo(() => {
+    const rows = (macro?.kenyaNigeriaRegions || []).filter(r => !countryCode || r.iso3 === countryCode);
+    if (!rows.length) return null;
+    const mean = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+    return {
+      regions: rows.length,
+      systems: rows.reduce((sum, r) => sum + r.hospitalsCount, 0),
+      populationThousands: rows.reduce((sum, r) => sum + r.populationThousands, 0),
+      bedsPer1000: mean(rows.map(r => r.latestBedsPer1000)),
+      icuPct: mean(rows.map(r => r.latestIcuPct)),
+      lengthOfStay: mean(rows.map(r => r.latestAlosDays)),
+      vacancyPct: mean(rows.map(r => r.latestVacancyPct)),
+      burnout: mean(rows.map(r => r.latestBurnout)),
+      iso3: rows[0].iso3,
+      countryName: rows[0].countryName,
+    };
+  }, [macro, countryCode]);
+
+  const historicalStressScenario = currentIcuPct !== null && phaseDelta !== null
+    ? Math.max(0, Math.min(100, currentIcuPct + phaseDelta))
+    : null;
   const staleReports = reports.filter(r => {
     const age = ageHours(r.updated_at);
     return age === null || age > 24;
@@ -228,6 +250,35 @@ export const HealthcareForecastingModule: React.FC<Props> = ({ session }) => {
       {macroLoading && <p style={{ margin: "6px 0 0", fontSize: 12, color: "#687364" }}>Refreshing historical dataset…</p>}
       {macroError && <p role="status" style={{ margin: "6px 0 0", fontSize: 12, color: "#9a5b16" }}>{macroError}</p>}
       <p style={{ fontSize: 11, color: "#7b8475", marginBottom: 0 }}>{SYNTHETIC_FOOTER_LABEL}</p>
+    </div>
+
+    <div style={{ ...panel, display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <h3 style={{ margin: 0 }}>Dataset-informed capacity planning</h3><span className="dash-status-pill unknown">Synthetic research benchmark</span>
+      </div>
+      <p style={{ margin: 0, color: "#687364", fontSize: 12, lineHeight: 1.5 }}>The bundled country, health-system, performance and workforce datasets now inform regional baselines and historical stress scenarios. They provide context for local reports; they are not live hospital statistics or a trained prediction model.</p>
+      {datasetRegionalSummary ? <>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 10 }}>
+          {[
+            [`${datasetRegionalSummary.countryName} systems`, String(datasetRegionalSummary.regions)],
+            ["Hospitals represented", String(datasetRegionalSummary.systems)],
+            ["Reference ICU occupancy", `${fmt(datasetRegionalSummary.icuPct)}%`],
+            ["Beds per 1,000 people", fmt(datasetRegionalSummary.bedsPer1000)],
+            ["Workforce vacancy", `${fmt(datasetRegionalSummary.vacancyPct)}%`],
+            ["Burnout index", fmt(datasetRegionalSummary.burnout)],
+          ].map(([label, value]) => <div key={label} style={{ background: "#f7f8f4", borderRadius: 10, padding: 12 }}><div style={{ fontSize: 11, color: "#687364" }}>{label}</div><div style={{ fontSize: 20, fontWeight: 750, color: "#263326", marginTop: 5 }}>{value}</div></div>)}
+        </div>
+        <p style={{ margin: 0, color: "#687364", fontSize: 12 }}>Regional reference represents {datasetRegionalSummary.regions} synthetic health-system records and approximately {fmt(datasetRegionalSummary.populationThousands / 1000)} million people. Average length of stay: {fmt(datasetRegionalSummary.lengthOfStay)} days.</p>
+      </> : <p style={{ margin: 0, color: "#687364" }}>No regional benchmark is available for this country selection.</p>}
+      <div style={{ borderTop: "1px solid #e8ebe4", paddingTop: 12 }}>
+        <strong>Historical ICU stress scenario</strong>
+        <p style={{ margin: "4px 0 8px", color: "#687364", fontSize: 12 }}>Applies the dataset's acute-pandemic versus pre-pandemic average ICU occupancy difference to the current facility occupancy. This is a historical stress test, not a forecast of what will happen.</p>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 24, fontWeight: 800, color: "#263326" }}>{historicalStressScenario === null ? "Unavailable" : `${fmt(historicalStressScenario)}%`}</span>
+          <span style={{ color: "#687364", fontSize: 12 }}>{currentIcuPct === null ? "Submit a capacity report to calculate a facility scenario." : `Current facility occupancy: ${currentIcuPct}% · historical dataset shift: ${phaseDelta! >= 0 ? "+" : ""}${fmt(phaseDelta!)} percentage points`}</span>
+        </div>
+      </div>
+      <p style={{ margin: 0, fontSize: 11, color: "#7b8475" }}>Dataset coverage: {macro?.counts.countries ?? 0} countries · {macro?.counts.systems ?? 0} health systems · {macro?.counts.factPerf.toLocaleString() ?? 0} performance records · {macro?.counts.workforce.toLocaleString() ?? 0} workforce records. {SYNTHETIC_FOOTER_LABEL}</p>
     </div>
 
     <div style={panel}>
