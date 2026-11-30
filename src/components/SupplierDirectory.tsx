@@ -64,6 +64,13 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
     }
   };
 
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.hash.split("?")[1] || "").get("supplier");
+    if (!code) return;
+    const match = suppliers.find((supplier) => supplier.org_code === code);
+    if (match) void loadProfile(match);
+  }, [suppliers]);
+
   const submitReview = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selected) return;
@@ -98,7 +105,7 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
     const contracted = contractedSupplierCodes.includes(selected.org_code);
     return (
       <div style={{ display: "grid", gap: 16 }}>
-        <button type="button" className="dash-pill-btn" style={{ justifySelf: "start" }} onClick={() => { setSelected(null); setProfile(null); setError(""); }}>
+        <button type="button" className="dash-pill-btn" style={{ justifySelf: "start" }} onClick={() => { window.history.replaceState(null, "", "#/dashboard?tab=suppliers"); setSelected(null); setProfile(null); setError(""); }}>
           ← Back to suppliers
         </button>
         {loading && <section style={cardStyle}>Loading supplier profile…</section>}
@@ -174,7 +181,7 @@ export const SupplierDirectory: React.FC<Props> = ({ suppliers, contractedSuppli
         <button type="button" className="dash-pill-btn" onClick={onRefresh}>Refresh Directory</button>
       </div>
       <input aria-label="Search suppliers" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search supplier name, location or registration code…" style={{ width: "100%", boxSizing: "border-box", margin: "8px 0 16px", padding: 12, border: "1px solid #d9ddd4", borderRadius: 9, font: "inherit" }} />
-      {filtered.length === 0 ? <p style={muted}>No registered suppliers match your search.</p> : <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Supplier</th><th>Location</th><th>Registration</th><th>Catalogue</th><th>Contracts</th><th>Action</th></tr></thead><tbody>{filtered.map(supplier => { const contracted = contractedSupplierCodes.includes(supplier.org_code); return <tr key={supplier.org_code}><td><button type="button" onClick={() => void loadProfile(supplier)} style={{ border: 0, background: "none", padding: 0, color: "#285f50", textDecoration: "underline", cursor: "pointer", font: "inherit", fontWeight: 700, textAlign: "left" }}>{supplier.name}</button><div style={muted}>{supplier.org_code}</div></td><td>{[supplier.sub_county_lga, supplier.county_state, supplier.country].filter(Boolean).join(" · ")}</td><td>{supplier.registry_code || "Not supplied"}</td><td>{supplier.catalog_count} medicines</td><td>{contracted ? <span className="dash-status-pill healthy">Active</span> : "Not contracted"}</td><td><button type="button" className="btn-dark-pill" onClick={() => void loadProfile(supplier)}>View profile</button></td></tr>; })}</tbody></table></div>}
+      {filtered.length === 0 ? <p style={muted}>No registered suppliers match your search.</p> : <div style={{ overflowX: "auto" }}><table className="dash-table"><thead><tr><th>Supplier</th><th>Location</th><th>Registration</th><th>Catalogue</th><th>Contracts</th><th>Action</th></tr></thead><tbody>{filtered.map(supplier => { const contracted = contractedSupplierCodes.includes(supplier.org_code); return <tr key={supplier.org_code}><td><a href={`#/dashboard?tab=suppliers&supplier=${encodeURIComponent(supplier.org_code)}`} onClick={(event) => { event.preventDefault(); window.history.pushState(null, "", `#/dashboard?tab=suppliers&supplier=${encodeURIComponent(supplier.org_code)}`); void loadProfile(supplier); }} style={{ color: "#285f50", textDecoration: "underline", cursor: "pointer", fontWeight: 700 }}>{supplier.name}</a><div style={muted}>{supplier.org_code}</div></td><td>{[supplier.sub_county_lga, supplier.county_state, supplier.country].filter(Boolean).join(" · ")}</td><td>{supplier.registry_code || "Not supplied"}</td><td>{supplier.catalog_count} medicines</td><td>{contracted ? <span className="dash-status-pill healthy">Active</span> : "Not contracted"}</td><td><button type="button" className="btn-dark-pill" onClick={() => void loadProfile(supplier)}>View profile</button></td></tr>; })}</tbody></table></div>}
     </section>
   );
 };
