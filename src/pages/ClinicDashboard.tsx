@@ -448,6 +448,23 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
     await fetchSupplierCatalog();
   };
 
+  const handleTerminateContract = async (contractId: string) => {
+    const reason = window.prompt("Why is the clinic terminating this supplier relationship? (At least 8 characters)");
+    if (reason === null) return;
+    if (reason.trim().length < 8) { window.alert("Please provide a clear termination reason (at least 8 characters)."); return; }
+    try {
+      const response = await fetch(`/api/contracts/${encodeURIComponent(contractId)}/terminate`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string };
+      if (!response.ok || !data.ok) throw new Error(data.error || `Termination failed (HTTP ${response.status}).`);
+      await store.refreshFromApi(orgId, undefined);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not terminate this contract.");
+    }
+  };
+
   return (
     <div className="dash-shell">
       {/* 1. TOP NAVIGATION BAR */}
@@ -1219,14 +1236,18 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
               <p style={{ padding: "16px 0", fontSize: "0.84rem", color: "#6b7268" }}>No supplier agreements have been created yet.</p>
             ) : (
               <table className="dash-table">
-                <thead><tr><th>Supplier</th><th>Clinic Signatory</th><th>Supplier Signatory</th><th>Status</th></tr></thead>
+                <thead><tr><th>Supplier</th><th>Clinic Signatory</th><th>Supplier Signatory</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   {clinicContracts.map((contract) => (
                     <tr key={contract.id}>
                       <td><strong>{contract.supplierName}</strong><div style={{ color: "#6b7268", fontSize: "0.76rem" }}>{contract.supplierOrgCode}</div></td>
                       <td>{contract.clinicSignedBy || contract.signedBy || "—"}</td>
                       <td>{contract.supplierSignedBy || "Awaiting supplier"}</td>
-                      <td><span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : "Awaiting supplier signature"}</span></td>
+                      <td>
+                        <span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : contract.status === "Terminated" ? "Terminated" : "Awaiting supplier signature"}</span>
+                        {contract.status === "Terminated" && <div style={{ color: "#70483b", fontSize: "0.78rem", marginTop: 4 }}>By {contract.terminatedByName || contract.terminatedByRole}: {contract.terminationReason}</div>}
+                      </td>
+                      <td>{contract.status === "Active" || contract.status === "Pending Supplier Signature" ? <button type="button" className="dash-pill-btn" style={{ color: "#9b3d2f" }} onClick={() => void handleTerminateContract(contract.id)}>Terminate</button> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
