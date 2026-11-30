@@ -112,7 +112,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     );
   };
 
-  const [activeTab, setActiveTab] = useState<SupervisorTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<SupervisorTab>(() => {
+    const requested = new URLSearchParams(window.location.hash.split("?")[1] || "").get("tab");
+    const allowed = ["dashboard", "capacity", "forecasting", "efficiency", "transfers", "quality", "scorecard"] as SupervisorTab[];
+    return allowed.includes(requested as SupervisorTab) ? requested as SupervisorTab : "dashboard";
+  });
   const [scope, setScope] = useState<ClusterScope>(defaultScope);
   const [searchQuery, setSearchQuery] = useState("");
   const [trendRange, setTrendRange] = useState<TrendRange>("This quarter");
