@@ -4,6 +4,7 @@ import { GlobalSearch } from "../components/GlobalSearch";
 import { PatientContinuityModule } from "../components/PatientContinuityModule";
 import { CapacityMonitoringModule } from "../components/CapacityMonitoringModule";
 import { ResourceEfficiencyModule } from "../components/ResourceEfficiencyModule";
+import { SupplierDirectory } from "../components/SupplierDirectory";
 import { useMaganiStore, type SupplierDirectoryEntry } from "../data/sharedStore";
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
@@ -1156,122 +1157,13 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         )}
 
         {activeTab === "suppliers" && (
-          <>
-            <section className="dash-table-card" style={{ marginBottom: "18px" }}>
-              <div className="dash-panel-head">
-                <h2 className="dash-panel-title">Contracted Suppliers ({clinicContracts.length})</h2>
-              </div>
-              {clinicContracts.length === 0 ? (
-                <p style={{ padding: "14px 0", fontSize: "0.84rem", color: "#6b7268" }}>
-                  No supplier contracts signed yet. Until you add &amp; sign a contract with a supplier below, their medicines will not appear in your clinic catalog or reorder list.
-                </p>
-              ) : (
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Supplier Name</th>
-                      <th>Org Code</th>
-                      <th>Signed By</th>
-                      <th>Lead Time</th>
-                      <th>Contract Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {clinicContracts.map((ctr) => (
-                      <tr key={ctr.id}>
-                        <td><strong>{ctr.supplierName}</strong></td>
-                        <td>{ctr.supplierOrgCode}</td>
-                        <td>{ctr.signedBy || facilityName}</td>
-                        <td>{store.supplierLeadTimeDays} days</td>
-                        <td>
-                          <span className="dash-status-pill healthy">✓ Active Contract</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            <section className="dash-table-card">
-              <div className="dash-panel-head">
-                <h2 className="dash-panel-title">Browse Verified Suppliers (Trust &amp; Proximity)</h2>
-                <button
-                  type="button"
-                  className="dash-pill-btn"
-                  onClick={() => {
-                    void store.refreshFromApi(orgId, undefined);
-                  }}
-                >
-                  Refresh Directory
-                </button>
-              </div>
-              {store.suppliersDirectory.length === 0 ? (
-                <p style={{ padding: "14px 0", fontSize: "0.84rem", color: "#6b7268" }}>
-                  No registered Medical Suppliers found on the network yet.
-                </p>
-              ) : (
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Supplier</th>
-                      <th>Location &amp; Closeness</th>
-                      <th>License / Registry</th>
-                      <th>Catalog</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {store.suppliersDirectory.map((sup) => {
-                      const isContracted = clinicContracts.some(
-                        (c) => c.supplierOrgCode === sup.org_code
-                      );
-                      const sameCounty =
-                        jurisdiction &&
-                        sup.county_state &&
-                        jurisdiction.toLowerCase().includes(sup.county_state.toLowerCase());
-                      const sameCountry = session?.country === sup.country;
-                      const proximityLabel = sameCounty
-                        ? "Closest · Same County/LGA"
-                        : sameCountry
-                          ? "Regional · Same Country"
-                          : "Cross-Border";
-                      return (
-                        <tr key={sup.org_code}>
-                          <td>
-                            <strong>{sup.name}</strong>
-                            <div style={{ fontSize: "0.72rem", color: "#6b7268" }}>{sup.org_code}</div>
-                          </td>
-                          <td>
-                            {[sup.county_state, sup.sub_county_lga].filter(Boolean).join(" — ") || sup.country}
-                            <div style={{ fontSize: "0.72rem", color: sameCounty ? "#16A34A" : "#6b7268", fontWeight: 600 }}>
-                              {proximityLabel}
-                            </div>
-                          </td>
-                          <td>{sup.registry_code || "Verified"}</td>
-                          <td>{sup.catalog_count} medicines</td>
-                          <td>
-                            {isContracted ? (
-                              <span className="dash-status-pill healthy">✓ Contract Signed</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn-dark-pill"
-                                onClick={() => setContractTarget(sup)}
-                              >
-                                Add &amp; Sign Contract
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          </>
-        )}
+          <SupplierDirectory
+            suppliers={store.suppliersDirectory}
+            contractedSupplierCodes={clinicContracts.map((contract) => contract.supplierOrgCode)}
+            onSignContract={(supplier) => setContractTarget(supplier)}
+            onRefresh={() => { void store.refreshFromApi(orgId, undefined); }}
+          />
+        )}}
       </main>
 
       {/* FOOTER */}
