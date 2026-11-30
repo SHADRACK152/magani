@@ -235,6 +235,30 @@ async function initializeSchemaAndSeed(): Promise<void> {
     ON facility_capacity_reports (updated_at DESC)
   `;
 
+  // Keep immutable capacity snapshots so forecasting can use real facility trends.
+  await sql`
+    CREATE TABLE IF NOT EXISTS facility_capacity_history (
+      id BIGSERIAL PRIMARY KEY,
+      facility_org_code TEXT NOT NULL,
+      facility_name TEXT NOT NULL,
+      total_beds INTEGER NOT NULL DEFAULT 0,
+      occupied_beds INTEGER NOT NULL DEFAULT 0,
+      total_icu_beds INTEGER NOT NULL DEFAULT 0,
+      occupied_icu_beds INTEGER NOT NULL DEFAULT 0,
+      doctors_on_duty INTEGER NOT NULL DEFAULT 0,
+      nurses_on_duty INTEGER NOT NULL DEFAULT 0,
+      other_staff_on_duty INTEGER NOT NULL DEFAULT 0,
+      patients_waiting INTEGER NOT NULL DEFAULT 0,
+      average_wait_minutes INTEGER NOT NULL DEFAULT 0,
+      patient_visits_today INTEGER NOT NULL DEFAULT 0,
+      recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS facility_capacity_history_org_time_idx
+    ON facility_capacity_history (facility_org_code, recorded_at DESC)
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS facility_resource_reports (
       id BIGSERIAL PRIMARY KEY,
