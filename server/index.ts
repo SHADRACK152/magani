@@ -1067,21 +1067,16 @@ app.get("/api/contracts", async (req, res) => {
     await ensureSchemaAndSeed();
     const org = authOrg(req);
     let rows: any[];
+    const fields = "id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at, clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at";
     if (org.org_type === "clinic") {
-      rows = await sql`
-        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
-        FROM supplier_contracts WHERE clinic_org_code = ${org.org_code}
-        ORDER BY signed_at DESC
-      `;
+      rows = await sql`SELECT ${sql.unsafe(fields)} FROM supplier_contracts WHERE clinic_org_code = ${org.org_code} ORDER BY signed_at DESC`;
     } else if (org.org_type === "supplier") {
-      rows = await sql`
-        SELECT id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
-        FROM supplier_contracts WHERE supplier_org_code = ${org.org_code}
-        ORDER BY signed_at DESC
-      `;
+      rows = await sql`SELECT ${sql.unsafe(fields)} FROM supplier_contracts WHERE supplier_org_code = ${org.org_code} ORDER BY signed_at DESC`;
     } else {
       rows = await sql`
-        SELECT sc.id, sc.clinic_org_code, sc.clinic_name, sc.supplier_org_code, sc.supplier_name, sc.signed_by, sc.status, sc.signed_at
+        SELECT sc.id, sc.clinic_org_code, sc.clinic_name, sc.supplier_org_code, sc.supplier_name,
+          sc.signed_by, sc.status, sc.signed_at, sc.clinic_signed_by, sc.clinic_signed_at,
+          sc.supplier_signed_by, sc.supplier_signed_at
         FROM supplier_contracts sc
         INNER JOIN organizations o ON o.org_code = sc.clinic_org_code
         WHERE LOWER(o.country) = LOWER(${org.country || ""})
@@ -1089,15 +1084,12 @@ app.get("/api/contracts", async (req, res) => {
         ORDER BY sc.signed_at DESC
       `;
     }
-    res.json({ ok: true, contracts: rows });
-
+    return res.json({ ok: true, contracts: rows });
   } catch (err) {
     console.error("Contracts fetch error:", err);
-    res.status(500).json({ ok: false, error: "Failed to load contracts." });
-
+    return res.status(500).json({ ok: false, error: "Failed to load contracts." });
   }
 });
-
 
 app.post("/api/contracts", async (req, res) => {
   try {
@@ -1105,37 +1097,67 @@ app.post("/api/contracts", async (req, res) => {
     const org = requireOrgType(req, res, ["clinic"]);
     if (!org) return;
     const { clinicOrgCode, clinicName, supplierOrgCode, supplierName, signedBy = "" } = req.body as {
-      clinicOrgCode?: string;
-      clinicName?: string;
-      supplierOrgCode?: string;
-      supplierName?: string;
-      signedBy?: string;
+      clinicOrgCode?: string; clinicName?: string; supplierOrgCode?: string; supplierName?: string; signedBy?: string;
     };
     if (clinicOrgCode?.trim() !== org.org_code) {
-      res.status(403).json({ ok: false, error: "You can only manage contracts for your own clinic." });
-      return;
+      return res.status(403).json({ ok: false, error: "You can only create contracts for your own clinic." });
     }
-    if (!clinicOrgCode?.trim() || !supplierOrgCode?.trim()) {
-      res.status(400).json({ ok: false, error: "Clinic and Supplier codes are required." });
-
-      return;
+    if (!clinicOrgCode?.trim() || !supplierOrgCode?.trim() || !signedBy.trim()) {
+      return res.status(400).json({ ok: false, error: "Clinic, supplier and clinic signatory are required." });
     }
+    const supplier = await sql`SELECT org_code, name FROM organizations WHERE org_code = ${supplierOrgCode.trim()} AND org_type = 'supplier' LIMIT 1`;
+    if (!supplier.length) return res.status(404).json({ ok: false, error: "The selected supplier account could not be found." });
     const rows = await sql`
-      INSERT INTO supplier_contracts (clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status)
-      VALUES (${clinicOrgCode.trim()}, ${(clinicName || clinicOrgCode).trim()}, ${supplierOrgCode.trim()}, ${(supplierName || supplierOrgCode).trim()}, ${signedBy.trim()}, 'Active')
+      INSERT INTO supplier_contracts
+        (clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at, status, signed_at)
+      VALUES
+        (${org.org_code}, ${(clinicName || org.name).trim()}, ${supplierOrgCode.trim()}, ${(supplierName || supplier[0].name).trim()},
+         ${signedBy.trim()}, ${signedBy.trim()}, NOW(), '', NULL, 'Pending Supplier Signature', NOW())
       ON CONFLICT (clinic_org_code, supplier_org_code) DO UPDATE
-      SET status = 'Active', signed_by = EXCLUDED.signed_by, signed_at = NOW()
-      RETURNING id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at
+      SET clinic_name = EXCLUDED.clinic_name,
+          supplier_name = EXCLUDED.supplier_name,
+          signed_by = EXCLUDED.signed_by,
+          clinic_signed_by = EXCLUDED.clinic_signed_by,
+          clinic_signed_at = NOW(),
+          supplier_signed_by = '',
+          supplier_signed_at = NULL,
+          status = 'Pending Supplier Signature',
+          signed_at = NOW()
+      RETURNING id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
+        clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
     `;
-    res.status(201).json({ ok: true, contract: rows[0] });
-
+    return res.status(201).json({ ok: true, contract: rows[0] });
   } catch (err) {
-    console.error("Contract sign error:", err);
-    res.status(500).json({ ok: false, error: "Failed to sign supplier contract." });
-
+    console.error("Contract creation error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to send supplier contract for signature." });
   }
 });
 
+app.patch("/api/contracts/:id/sign", async (req, res) => {
+  try {
+    await ensureSchemaAndSeed();
+    const org = requireOrgType(req, res, ["supplier"]);
+    if (!org) return;
+    const signer = String(req.body?.signedBy || "").trim();
+    if (!signer) return res.status(400).json({ ok: false, error: "Enter the name of the authorised supplier signatory." });
+    const contractId = Number(req.params.id);
+    if (!Number.isInteger(contractId) || contractId < 1) return res.status(400).json({ ok: false, error: "Invalid contract ID." });
+    const rows = await sql`
+      UPDATE supplier_contracts
+      SET supplier_signed_by = ${signer}, supplier_signed_at = NOW(), status = 'Active'
+      WHERE id = ${contractId}
+        AND supplier_org_code = ${org.org_code}
+        AND status = 'Pending Supplier Signature'
+      RETURNING id, clinic_org_code, clinic_name, supplier_org_code, supplier_name, signed_by, status, signed_at,
+        clinic_signed_by, clinic_signed_at, supplier_signed_by, supplier_signed_at
+    `;
+    if (!rows.length) return res.status(409).json({ ok: false, error: "This contract is no longer awaiting your signature, or it does not belong to your supplier account. Refresh and try again." });
+    return res.json({ ok: true, contract: rows[0] });
+  } catch (err) {
+    console.error("Supplier contract signature error:", err);
+    return res.status(500).json({ ok: false, error: "Failed to sign supplier contract." });
+  }
+});
 
 // ─── ANOMALIES & PEER TRANSFERS (SHARED OVERSIGHT) ───────────
 app.get("/api/anomalies", async (req, res) => {
