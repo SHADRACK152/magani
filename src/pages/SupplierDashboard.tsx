@@ -114,6 +114,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [stockDrafts, setStockDrafts] = useState<Record<string, { quantity: string; unit: string; expiryDate: string }>>({});
   const [savingBulkStock, setSavingBulkStock] = useState(false);
   const [catalogEntryError, setCatalogEntryError] = useState("");
+  const [medicineOptionsError, setMedicineOptionsError] = useState("");
 
   useEffect(() => {
     localStorage.setItem(
@@ -138,9 +139,18 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
         if (medicineRes.ok) {
           const medicineData = await medicineRes.json() as {
             ok?: boolean;
+            error?: string;
             items?: { name: string; category: string; unit: string }[];
           };
-          if (active && medicineData.ok && medicineData.items) setMedicineOptions(medicineData.items);
+          if (active && medicineData.ok && medicineData.items) {
+            setMedicineOptions(medicineData.items);
+            setMedicineOptionsError("");
+          } else if (active) {
+            setMedicineOptionsError(medicineData.error || "The shared medicine list could not be loaded.");
+          }
+        } else if (active) {
+          const errorData = await medicineRes.json().catch(() => ({})) as { error?: string };
+          setMedicineOptionsError(errorData.error || `Medicine list request failed (HTTP ${medicineRes.status}). Please sign in again or retry.`);
         }
         if (catRes.ok) {
           const catData = (await catRes.json()) as {
@@ -1126,9 +1136,13 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                 <span style={{ color: "#687064" }}>{selectedMedicineNames.length} selected</span>
               </div>
               <div style={{ maxHeight: "230px", overflowY: "auto", border: "1px solid #e4e5dc", borderRadius: "12px", padding: "6px 12px" }}>
-                {filteredMedicineOptions.length === 0 ? (
+                {medicineOptionsError ? (
+                  <p role="alert" style={{ padding: "12px", color: "#b42318", fontSize: "0.84rem" }}>
+                    {medicineOptionsError}
+                  </p>
+                ) : filteredMedicineOptions.length === 0 ? (
                   <p style={{ padding: "12px", color: "#687064", fontSize: "0.84rem" }}>
-                    No matching medicine found. Ask your Magani administrator to add it to the shared medicine list.
+                    No medicines are available in the shared list yet. Please contact Magani support.
                   </p>
                 ) : filteredMedicineOptions.map((medicine) => (
                   <label key={medicine.name} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "9px 2px", borderBottom: "1px solid #f0f0e9", cursor: "pointer" }}>
