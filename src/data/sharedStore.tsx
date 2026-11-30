@@ -215,6 +215,7 @@ function loadSharedState(): SharedStateSnapshot {
 
 interface MaganiContextValue extends SharedStateSnapshot {
   suppliersDirectory: SupplierDirectoryEntry[];
+  suppliersDirectoryError: string;
   syncing: boolean;
   refreshFromApi: (clinicOrgCode?: string, supplierOrgCode?: string) => Promise<void>;
   logClinicStockCount: (input: {
@@ -307,6 +308,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [state, setState] = useState<SharedStateSnapshot>(() => loadSharedState());
   const [activeStorageKey, setActiveStorageKey] = useState(() => getStorageKey());
   const [suppliersDirectory, setSuppliersDirectory] = useState<SupplierDirectoryEntry[]>([]);
+  const [suppliersDirectoryError, setSuppliersDirectoryError] = useState("");
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -363,9 +365,13 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
       ]);
 
-      if (supRes.ok) {
-        const supData = (await supRes.json()) as { ok?: boolean; suppliers?: SupplierDirectoryEntry[] };
-        if (supData.ok && supData.suppliers) setSuppliersDirectory(supData.suppliers);
+      const supData = await supRes.json().catch(() => ({})) as { ok?: boolean; suppliers?: SupplierDirectoryEntry[]; error?: string };
+      if (supRes.ok && supData.ok && Array.isArray(supData.suppliers)) {
+        setSuppliersDirectory(supData.suppliers);
+        setSuppliersDirectoryError("");
+      } else {
+        setSuppliersDirectory([]);
+        setSuppliersDirectoryError(supData.error || `Supplier directory request failed (HTTP ${supRes.status}). Please sign in again or retry.`);
       }
 
       setState((prev) => {
@@ -1415,6 +1421,7 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       value={{
         ...state,
         suppliersDirectory,
+        suppliersDirectoryError,
         syncing,
         refreshFromApi,
         logClinicStockCount,
