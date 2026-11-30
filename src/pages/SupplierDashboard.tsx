@@ -150,7 +150,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
           }
         } else if (active) {
           const errorData = await medicineRes.json().catch(() => ({})) as { error?: string };
-          setMedicineOptionsError(errorData.error || `Medicine list request failed (HTTP ${medicineRes.status}). Please sign in again or retry.`);
+          setMedicineOptionsError(errorData.error || (medicineRes.status === 404 ? "The medicine-list API route was not found. This is a deployment routing issue, not a sign-in problem. Refresh after the latest deployment completes." : `Medicine list request failed (HTTP ${medicineRes.status}). Please try again.`));
         }
         if (catRes.ok) {
           const catData = (await catRes.json()) as {
