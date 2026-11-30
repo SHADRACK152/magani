@@ -134,8 +134,12 @@ export interface SupplierContract {
   supplierOrgCode: string;
   supplierName: string;
   signedBy: string;
-  status: "Active";
+  status: "Pending Supplier Signature" | "Active";
   signedAt: string;
+  clinicSignedBy: string;
+  clinicSignedAt: string | null;
+  supplierSignedBy: string;
+  supplierSignedAt: string | null;
 }
 
 export interface SharedActivity {
@@ -389,8 +393,12 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             supplier_org_code: string;
             supplier_name: string;
             signed_by: string;
-            status: "Active";
+            status: "Pending Supplier Signature" | "Active";
             signed_at: string;
+            clinic_signed_by?: string;
+            clinic_signed_at?: string | null;
+            supplier_signed_by?: string;
+            supplier_signed_at?: string | null;
           }[];
         };
         if (conData.ok && conData.contracts) {
@@ -403,8 +411,12 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               supplierOrgCode: c.supplier_org_code,
               supplierName: c.supplier_name,
               signedBy: c.signed_by,
-              status: "Active",
+              status: c.status,
               signedAt: c.signed_at,
+              clinicSignedBy: c.clinic_signed_by || c.signed_by || "",
+              clinicSignedAt: c.clinic_signed_at || c.signed_at || null,
+              supplierSignedBy: c.supplier_signed_by || "",
+              supplierSignedAt: c.supplier_signed_at || null
             })),
           }));
         }
@@ -1358,55 +1370,36 @@ export const MaganiProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       supplierName: string;
       signedBy: string;
     }) => {
-      let id = `ctr-${Date.now()}`;
-      try {
-        const res = await fetch("/api/contracts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(input),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { contract?: { id: number } };
-          if (data.contract?.id) id = String(data.contract.id);
-        }
-      } catch {
-        // fallback local
-      }
-      setState((prev) => {
-        const filtered = prev.contracts.filter(
-          (c) =>
-            !(
-              c.clinicOrgCode === input.clinicOrgCode &&
-              c.supplierOrgCode === input.supplierOrgCode
-            )
-        );
-        return {
-          ...prev,
-          contracts: [
-            {
-              id,
-              clinicOrgCode: input.clinicOrgCode,
-              clinicName: input.clinicName,
-              supplierOrgCode: input.supplierOrgCode,
-              supplierName: input.supplierName,
-              signedBy: input.signedBy,
-              status: "Active",
-              signedAt: new Date().toISOString(),
-            },
-            ...filtered,
-          ],
-          activities: [
-            {
-              id: `act-${Date.now()}`,
-              role: "clinic",
-              title: `Contract signed with ${input.supplierName}`,
-              timeAgo: "Just now",
-              kind: "contract",
-            },
-            ...prev.activities.slice(0, 29),
-          ],
-        };
+      const res = await fetch("/api/contracts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
       });
+      const data = await res.json().catch(() => ({})) as { ok?: boolean; error?: string; contract?: {
+        id: number; clinic_org_code: string; clinic_name: string; supplier_org_code: string; supplier_name: string;
+        signed_by: string; status: "Pending Supplier Signature" | "Active"; signed_at: string;
+        clinic_signed_by?: string; clinic_signed_at?: string | null; supplier_signed_by?: string; supplier_signed_at?: string | null;
+      } };
+      if (!res.ok || !data.ok || !data.contract) throw new Error(data.error || "Could not send this contract to the supplier.");
+      const c = data.contract;
+      setState((prev) => ({
+        ...prev,
+        contracts: [
+          {
+            id: String(c.id), clinicOrgCode: c.clinic_org_code, clinicName: c.clinic_name,
+            supplierOrgCode: c.supplier_org_code, supplierName: c.supplier_name, signedBy: c.signed_by,
+            status: c.status, signedAt: c.signed_at, clinicSignedBy: c.clinic_signed_by || c.signed_by,
+            clinicSignedAt: c.clinic_signed_at || c.signed_at, supplierSignedBy: c.supplier_signed_by || "",
+            supplierSignedAt: c.supplier_signed_at || null,
+          },
+          ...prev.contracts.filter((item) => item.id !== String(c.id)),
+        ],
+        activities: [{
+          id: `act-${Date.now()}`, role: "clinic", title: `Contract sent to ${input.supplierName} for signature`,
+          timeAgo: "Just now", kind: "contract",
+        }, ...prev.activities.slice(0, 29)],
+      }));
+      return c;
     },
     []
   );
