@@ -1067,3 +1067,135 @@
   .dash-notification-panel { right:-42px; }
   .magani-copilot-fab { right:15px; bottom:15px; min-height:48px; }
 }
+
+
+/* Accessible, polished navigation refinement — preserve readable labels at every width. */
+.dash-topbar-inner {
+  gap: 16px;
+}
+
+.dash-nav-left {
+  gap: 22px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dash-brand {
+  flex: 0 0 auto;
+  font-size: 1.16rem;
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+
+.dash-nav-links {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 19px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #c9cec3 transparent;
+  overscroll-behavior-x: contain;
+}
+
+.dash-nav-tab {
+  flex: 0 0 auto;
+  min-height: 54px;
+  padding: 18px 1px 16px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.dash-nav-tab:focus-visible,
+.dash-notification-item:focus-visible,
+.magani-copilot-fab:focus-visible {
+  outline: 3px solid rgba(91, 117, 78, .45);
+  outline-offset: 3px;
+}
+
+.dash-nav-right {
+  flex: 0 0 auto;
+  gap: 9px;
+}
+
+@media (min-width: 1440px) {
+  .dash-nav-links { gap: 22px; }
+  .dash-nav-tab { font-size: 14px; }
+}
+
+@media (max-width: 1180px) {
+  .dash-topbar-inner {
+    align-items: center;
+    gap: 8px 16px;
+  }
+
+  .dash-nav-left {
+    flex: 1 1 100%;
+    width: 100%;
+    gap: 24px;
+  }
+
+  .dash-nav-links {
+    gap: 22px;
+    padding-inline: 2px;
+  }
+
+  .dash-nav-tab {
+    min-height: 46px;
+    padding-block: 13px 12px;
+    font-size: 14px;
+  }
+
+  .dash-nav-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 720px) {
+  .dash-nav-left {
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .dash-brand { font-size: 1.12rem; }
+
+  .dash-nav-links {
+    width: 100%;
+    gap: 20px;
+    padding: 0 2px 5px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dash-nav-tab {
+    min-height: 44px;
+    padding: 11px 0 9px;
+    font-size: 14px;
+    scroll-snap-align: start;
+  }
+
+  .dash-nav-right {
+    min-height: 42px;
+    justify-content: flex-end;
+  }
+
+  .magani-copilot-fab {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magani-copilot-fab,
+  .magani-copilot-fab-pulse {
+    animation: none;
+    transition: none;
+  }
+}
