@@ -10,7 +10,7 @@ import type {
 import type { MaganiSession } from "../data/sessionStore";
 import "./ClinicDashboard.css";
 
-type SupplierTab = "dashboard" | "queue" | "dispatches" | "catalog";
+type SupplierTab = "dashboard" | "queue" | "dispatches" | "catalog" | "contracts";
 type RangeKey = "This week" | "Last 30 days" | "This quarter";
 
 const CATEGORIES = ["Antimal.", "Antibio.", "Maternal", "IV Fluids", "Supplies", "Diabetes"] as const;
@@ -53,7 +53,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
 
   const [activeTab, setActiveTab] = useState<SupplierTab>(() => {
     const requested = new URLSearchParams(window.location.hash.split("?")[1] || "").get("tab");
-    const allowed = ["dashboard", "queue", "dispatches", "catalog"] as SupplierTab[];
+    const allowed = ["dashboard", "queue", "dispatches", "catalog", "contracts"] as SupplierTab[];
     return allowed.includes(requested as SupplierTab) ? requested as SupplierTab : "dashboard";
   });
   const [searchQuery, setSearchQuery] = useState("");
@@ -110,6 +110,12 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   const [flaggingExpiry, setFlaggingExpiry] = useState(false);
   const [expiryError, setExpiryError] = useState("");
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [contractSigner, setContractSigner] = useState(`${supplierName} Authorised Signatory`);
+  const [signingContractId, setSigningContractId] = useState<string | null>(null);
+  const [contractActionError, setContractActionError] = useState("");
+  const supplierContracts = useMemo(() => store.contracts.filter((contract) => contract.supplierOrgCode === orgId), [store.contracts, orgId]);
+  const pendingContracts = useMemo(() => supplierContracts.filter((contract) => contract.status === "Pending Supplier Signature"), [supplierContracts]);
 
   // Bulk stock entry: select medicines from Magani's shared medicine list.
   const [showAddCatalogModal, setShowAddCatalogModal] = useState(false);
@@ -232,6 +238,28 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
   }, [medicineOptions, medicineSearch]);
 
   const criticalCount = queue.filter((q) => q.status === "critical").length;
+  const handleSignIncomingContract = async (contractId: string) => {
+    const signer = contractSigner.trim();
+    if (!signer) { setContractActionError("Enter the authorised signatory name before signing."); return; }
+    setContractActionError("");
+    setSigningContractId(contractId);
+    try {
+      const response = await fetch(`/api/contracts/${encodeURIComponent(contractId)}/sign`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signedBy: signer }),
+      });
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string };
+      if (!response.ok || !data.ok) throw new Error(data.error || `Contract signing failed (HTTP ${response.status}).`);
+      await store.refreshFromApi(undefined, orgId);
+      setContractActionError("");
+      setNotificationsOpen(false);
+    } catch (error) {
+      setContractActionError(error instanceof Error ? error.message : "Could not sign this contract. Please try again.");
+    } finally {
+      setSigningContractId(null);
+    }
+  };
   const watchCount = queue.filter((q) => q.status === "watch").length;
   const readyCount = queue.filter((q) => q.status === "healthy").length;
   const totalOrders = queue.length;
@@ -495,6 +523,7 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                   { id: "queue", label: "Reorder Queue" },
                   { id: "dispatches", label: "Dispatches" },
                   { id: "catalog", label: "Catalog" },
+                  { id: "contracts", label: pendingContracts.length ? `Contracts (${pendingContracts.length})` : "Contracts" },
                 ] as { id: SupplierTab; label: string }[]
               ).map((tab) => (
                 <button
@@ -511,14 +540,34 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
 
           <div className="dash-nav-right">
             <GlobalSearch role="supplier" orgCode={orgId} />
-            <button
-              type="button"
-              className="dash-icon-btn"
-              aria-label="View urgent reorders"
-              onClick={() => {
-                if (queue[0]) setSelectedOrder(queue[0]);
-              }}
-            >
+            <div className="dash-notification-wrap">
+              <button type="button" className="dash-icon-btn" aria-label="Open supplier notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 6.5a4 4 0 118 0c0 2.5 1 3.8 1.5 4.5H2.5C3 10.3 4 9 4 6.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                  <path d="M6.5 13a1.5 1.5 0 003 0" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                </svg>
+                {(pendingContracts.length + criticalCount) > 0 && <span className="dash-bell-count">{pendingContracts.length + criticalCount > 9 ? "9+" : pendingContracts.length + criticalCount}</span>}
+              </button>
+              {notificationsOpen && (
+                <section className="dash-notification-panel" aria-label="Supplier notifications">
+                  <div className="dash-notification-head">
+                    <div><strong>Notifications</strong><span>{pendingContracts.length + criticalCount} items need attention</span></div>
+                    <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications">×</button>
+                  </div>
+                  <div className="dash-notification-list">
+                    {pendingContracts.map((contract) => (
+                      <button key={contract.id} type="button" className="dash-notification-item" onClick={() => { setActiveTab("contracts"); setNotificationsOpen(false); }}>
+                        <span className="dash-notification-mark critical">!</span>
+                        <span className="dash-notification-copy"><strong>Contract awaiting your signature</strong><span>{contract.clinicName} sent a supplier agreement for review.</span></span>
+                        <span className="dash-notification-chevron">›</span>
+                      </button>
+                    ))}
+                    {criticalCount > 0 && <button type="button" className="dash-notification-item" onClick={() => { setActiveTab("queue"); setNotificationsOpen(false); }}><span className="dash-notification-mark critical">!</span><span className="dash-notification-copy"><strong>Urgent reorders</strong><span>{criticalCount} facility reorder(s) need attention.</span></span><span className="dash-notification-chevron">›</span></button>}
+                    {pendingContracts.length === 0 && criticalCount === 0 && <p style={{ margin: 0, padding: 14, color: "#6b7268", fontSize: "0.84rem" }}>You are all caught up.</p>}
+                  </div>
+                </section>
+              )}
+            </div>
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path
                   d="M4 6.5a4 4 0 118 0c0 2.5 1 3.8 1.5 4.5H2.5C3 10.3 4 9 4 6.5z"
@@ -1073,6 +1122,37 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                   ))}
                 </tbody>
               </table>
+            )}
+          </section>
+        )}
+
+        {activeTab === "contracts" && (
+          <section className="dash-table-card">
+            <div className="dash-panel-head">
+              <h2 className="dash-panel-title">Clinic Contracts</h2>
+              <button type="button" className="dash-pill-btn" onClick={() => void store.refreshFromApi(undefined, orgId)}>Refresh</button>
+            </div>
+            {contractActionError && <p role="alert" style={{ color: "#a33", padding: "8px 14px" }}>{contractActionError}</p>}
+            {supplierContracts.length === 0 ? (
+              <p style={{ padding: "18px 0", fontSize: "0.84rem", color: "#6b7268" }}>No clinics have sent a contract to this supplier account yet.</p>
+            ) : (
+              <div style={{ display: "grid", gap: 12 }}>
+                {supplierContracts.map((contract) => (
+                  <article key={contract.id} style={{ border: "1px solid #e8e5dc", borderRadius: 12, padding: 16, display: "grid", gap: 10 }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                      <div><strong>{contract.clinicName}</strong><div style={{ color: "#6b7268", fontSize: "0.8rem" }}>{contract.clinicOrgCode} · Sent {new Date(contract.signedAt).toLocaleDateString()}</div></div>
+                      <span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : "Awaiting supplier signature"}</span>
+                    </div>
+                    <div style={{ color: "#62695f", fontSize: "0.84rem" }}>Clinic signatory: {contract.clinicSignedBy || contract.signedBy || "Not recorded"}{contract.supplierSignedBy ? ` · Supplier signatory: ${contract.supplierSignedBy}` : ""}</div>
+                    {contract.status === "Pending Supplier Signature" && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end" }}>
+                        <label style={{ flex: "1 1 220px", fontSize: "0.8rem", color: "#62695f" }}>Your authorised signatory<input className="auth-input" value={contractSigner} onChange={(event) => setContractSigner(event.target.value)} placeholder="Full name of authorised signatory" /></label>
+                        <button type="button" className="btn-dark-pill" disabled={Boolean(signingContractId)} onClick={() => void handleSignIncomingContract(contract.id)}>{signingContractId === contract.id ? "Signing…" : "Review & Sign Contract"}</button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
             )}
           </section>
         )}
