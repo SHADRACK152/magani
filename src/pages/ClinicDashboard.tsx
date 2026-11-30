@@ -1160,6 +1160,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
           <SupplierDirectory
             suppliers={store.suppliersDirectory}
             contractedSupplierCodes={clinicContracts.map((contract) => contract.supplierOrgCode)}
+            reviewEligibleSupplierCodes={Array.from(new Set([...clinicContracts.map((contract) => contract.supplierOrgCode), ...clinicOrders.map((order) => order.supplierOrgCode)]))}
             onSignContract={(supplier) => setContractTarget(supplier)}
             onRefresh={() => { void store.refreshFromApi(orgId, undefined); }}
           />
