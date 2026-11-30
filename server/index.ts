@@ -210,13 +210,6 @@ app.all("/api/supplier-profile", async (req, res) => {
   }
 });
 
-  } catch (err) {
-    console.error("Suppliers fetch error:", err);
-    res.status(500).json({ ok: false, error: "Failed to load suppliers directory." });
-
-  }
-});
-
 
 // Daily medicine summary endpoint
 app.get("/api/medicine-summary", async (req, res) => {
