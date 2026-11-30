@@ -271,6 +271,23 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
       setSigningContractId(null);
     }
   };
+  const handleTerminateContract = async (contractId: string) => {
+    const reason = window.prompt("Why are you terminating this supplier relationship? (At least 8 characters)");
+    if (reason === null) return;
+    if (reason.trim().length < 8) { setContractActionError("Please provide a clear termination reason (at least 8 characters)."); return; }
+    setContractActionError("");
+    try {
+      const response = await fetch(`/api/contracts/${encodeURIComponent(contractId)}/terminate`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const data = await response.json().catch(() => ({})) as { ok?: boolean; error?: string };
+      if (!response.ok || !data.ok) throw new Error(data.error || `Termination failed (HTTP ${response.status}).`);
+      await store.refreshFromApi(undefined, orgId);
+    } catch (error) {
+      setContractActionError(error instanceof Error ? error.message : "Could not terminate this contract.");
+    }
+  };
   const watchCount = queue.filter((q) => q.status === "watch").length;
   const readyCount = queue.filter((q) => q.status === "healthy").length;
   const totalOrders = queue.length;
@@ -1141,9 +1158,19 @@ export const SupplierDashboard: React.FC<SupplierDashboardProps> = ({
                   <article key={contract.id} style={{ border: "1px solid #e8e5dc", borderRadius: 12, padding: 16, display: "grid", gap: 10 }}>
                     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                       <div><strong>{contract.clinicName}</strong><div style={{ color: "#6b7268", fontSize: "0.8rem" }}>{contract.clinicOrgCode} · Sent {new Date(contract.signedAt).toLocaleDateString()}</div></div>
-                      <span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : "Awaiting supplier signature"}</span>
+                      <span className={`dash-status-pill ${contract.status === "Active" ? "healthy" : "watch"}`}>{contract.status === "Active" ? "✓ Fully signed" : contract.status === "Terminated" ? "Terminated" : "Awaiting supplier signature"}</span>
                     </div>
                     <div style={{ color: "#62695f", fontSize: "0.84rem" }}>Clinic signatory: {contract.clinicSignedBy || contract.signedBy || "Not recorded"}{contract.supplierSignedBy ? ` · Supplier signatory: ${contract.supplierSignedBy}` : ""}</div>
+                    {contract.status === "Terminated" && (
+                      <div style={{ background: "#fbf4f0", borderRadius: 10, padding: 12, fontSize: "0.82rem", color: "#70483b" }}>
+                        <strong>Terminated by {contract.terminatedByName || contract.terminatedByRole || "organisation"}</strong>
+                        <div>{contract.terminationReason}</div>
+                        <small>{contract.terminatedAt ? new Date(contract.terminatedAt).toLocaleString() : ""}</small>
+                      </div>
+                    )}
+                    {(contract.status === "Active" || contract.status === "Pending Supplier Signature") && (
+                      <button type="button" className="dash-pill-btn" style={{ justifySelf: "start", color: "#9b3d2f" }} onClick={() => void handleTerminateContract(contract.id)}>Terminate contract</button>
+                    )}
                     {contract.status === "Pending Supplier Signature" && (
                       <div style={{ display: "grid", gap: 10 }}>
                         <div style={{ background: "#f7f6f1", borderRadius: 10, padding: 12, fontSize: "0.82rem", color: "#555d52", lineHeight: 1.55 }}>
