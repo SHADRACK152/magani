@@ -1219,6 +1219,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
         )}
 
         {activeTab === "suppliers" && (
+          <>
           <SupplierDirectory
             suppliers={store.suppliersDirectory}
             directoryError={store.suppliersDirectoryError}
@@ -1254,6 +1255,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
               </table>
             )}
           </section>
+          </>
         )}
       </main>
 
