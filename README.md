@@ -285,3 +285,7 @@ Pull requests are welcome. For major changes, open an issue first to discuss wha
 <p align="center">
   Built for rural health workers in Kenya and Nigeria 🌍
 </p>
+
+## Production deployment
+
+The production application is deployed from the `main` branch through Vercel.
